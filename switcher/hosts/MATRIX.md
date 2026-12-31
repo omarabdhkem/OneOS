@@ -41,6 +41,11 @@ SQ3A.220705.003.A1).
 the same-version rule an SDK-31 host cannot take it. The SDK-31 cell is filled
 only by the Google AOSP 12 build.
 
+**Pins:** each row is pinned by what its source publishes. Google's build has a
+published SHA-256; the LineageOS folders publish names, dates and sizes but no
+checksum, so a LineageOS row is pinned by recording `sha256sum` at first
+download and keeping it beside the name. See `PROVENANCE.md`.
+
 **Format:** the app takes a `.img.gz` and verifies a SHA-256 it knows
 (`Images.kt`). The 33 cell is `.xz` and the 31 cell is a `.zip` of a `.img`, so
 both need unpacking and `gzip` before the app will accept them. That is a step
