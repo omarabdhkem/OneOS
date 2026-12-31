@@ -62,9 +62,16 @@ was verified on hardware; that is a separate step and it needs a device.
 ## Staging
 
 The session scripts are shipped inside the app and written into the stage by
-`oneos_root.sh` (`receive`), and the app checks every staged file against
-`switcher/patches/*.guards.txt` and `PackageSets.kt`. A new file in
-`switcher/assets/` therefore needs the app's file list, the guard list and the
-root script's verb list updated in the same change, or a session on a phone
-will not find it. Until that lands, extracted functions stay in the file they
-came from.
+`oneos_root.sh` (`receive`). A new file in `switcher/assets/` reaches a phone
+only if all three of these learn about it in the same change:
+
+1. `app-android/app/src/full/assets/root/oneos_root.sh:167` — the `SCRIPTS`
+   list. A name that is not in it is never received, so the session cannot
+   source it.
+2. `PackageSets.kt` — the per-image file set, which decides which staged files
+   each image gets.
+3. `switcher/patches/*.guards.txt` — the SHA-256 of every file
+   `guest_prepare.sh` checks before it binds anything.
+
+Until that lands, an extracted function stays in the file it came from, which
+is why `host_watchdogs_record()` is still in `oneos_switch.sh`.
