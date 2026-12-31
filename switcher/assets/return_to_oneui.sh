@@ -1250,6 +1250,11 @@ done < "$BASE/svcpid"
 say "Gate A: vold $(awk '$1 == "vold" {print $2}' "$BASE/svcpid") and the other names are still One UI's"
 
 echo "=== [4/4] $(date +%T) Starting One UI in place ==="
+# host_ui_restore: give the host back in place, on the same kernel boot: every
+# guest process in the container's mount namespace gone, the overlays off, the
+# services One UI had at the switch back on their own pids. Host-profile
+# contract: a non-One UI host replaces this body, not the return sequence.
+host_ui_restore() {
 g=0
 for p in /proc/[0-9]*; do
     # Speed: this check used to stat /proc/<pid>/root for every process. A
@@ -1657,3 +1662,8 @@ fi
 echo "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) $(date +%s)" > $S/return_inplace.done
 echo oneos_return > /sys/power/wake_unlock 2>/dev/null
 say "One UI restored in place ($(getenforce))."
+
+}
+
+echo "=== [4/4] $(date +%T) Starting One UI in place ==="
+host_ui_restore
