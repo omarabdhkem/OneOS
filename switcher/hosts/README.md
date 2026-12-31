@@ -117,6 +117,15 @@ removal in every later run. One change so far removes lines on purpose: the
 a block that only holds RescueParty off. It removes those two label lines and
 nothing else, which is why it is its own commit and not part of an extraction.
 
+Report **two** numbers, because they say different things:
+
+- against the parent of the change: 0 removed proves this commit moved code
+  without changing it;
+- cumulative against `9c8fb94`: 79 added, 2 removed, and the two removed lines
+  are the two the stage-label commit replaced (it adds two as well). It must equal the sum of the deliberate removals named above, so a
+  reader can tell drift from intent without asking. A number that can only go up
+  measures nothing.
+
 Zero removed lines plus `sh -n` passing means the same lines still run, in the
 same order, at the same point in the session. It does **not** mean the change
 was verified on hardware; that is a separate step and it needs a device.
@@ -130,21 +139,23 @@ phone knows what to send back instead of guessing:
 | Function | Answered by | What the report gives it |
 | --- | --- | --- |
 | `host_probe` | 0, 1, 2 | build props, `ro.build.version.oneui` (which branch the switch is on), SDK, first API level, Treble, verified boot, kernel release, CPU |
-| `host_rescue_guard` | **not asked yet** | the probe reads `persist.vendor.softdog` but not `persist.sys.disable_rescue`, `sys.rescue_boot_count` or `crashrecovery.rescue_boot_count`; until that line exists this is a fact a tester pastes by hand |
+| `host_rescue_guard` | 1 | `persist.sys.disable_rescue`, `sys.rescue_boot_count` and `crashrecovery.rescue_boot_count`, added to section 1 on 2026-12-31 |
 | `host_ui_stop`, `host_ui_keep_stopped` | 7 | `service list` and every `init.svc.*`, which is what decides whether `ctl.stop zygote` names a service that exists |
 | `host_ui_restore` | 7, plus the session's own record | the same service list, to check each service came back on the same pid |
 | `host_watchdogs` | 10 | the watchdog nodes, and which one `system_server` holds open |
 | `host_vendor_overlay` | 7, 9 | `/vendor/etc/vintf`, `/vendor/bin/hw`, vendor init files, the APEX list |
 | `host_daemon_tables` | 3, partly | the `SYSTEMSERVERCLASSPATH` jars and their SHA-256; the transaction codes still need the `dexdump` command the function prints |
 | `host_props_snapshot` | 1, partly | the full `getprop` with personal values removed is the before-state; there is no after-state read yet |
-| `host_props_restore` | **not asked yet** | how the host takes a property back after boot (setprop, resetprop, reboot) is in no section |
+| `host_props_restore` | 9 | whether a `resetprop` exists and where, and whether a persist property survives: `props.restore`, added 2026-12-31 |
 | `host_selinux_labels` | 8 | the policy directories, the `.cil` hashes, and the type list |
 | `host_display_config` | 4, 5, 6 | `dumpsys SurfaceFlinger --display-id`, display config XML, input devices, port associations, backlight |
 | `host_hal_shims` | 7 | the full `service list`, which is what says which vendor namespaces the guest must shim |
-| `host_return_preconditions` | **not asked yet** | nothing dedicated; the return needs what section 7 gives plus the session's own record of what it stopped |
+| `host_return_preconditions` | 11 | `sys.boot_completed`, the three init service states, and whether a stage is present: section 11, added 2026-12-31 |
 
-Three of the fourteen have no probe read at all. That is the list to close before
-asking anyone to send a report.
+All fourteen now have a read. Three of them were added to `probe.sh` on
+2026-12-31 and are **not** in OneOS Probe 0.5.79, which was built before them: the
+standalone `probe.sh` is the path that carries them today. Whether the app needs a
+rebuild for them is an open item, not a decision taken here.
 
 ## Staging
 

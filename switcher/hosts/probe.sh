@@ -80,7 +80,8 @@ run build.key 15 'for p in ro.build.fingerprint ro.build.id ro.build.display.id 
   ro.product.vndk.version ro.treble.enabled ro.boot.dynamic_partitions ro.boot.slot_suffix \
   ro.boot.flash.locked ro.boot.verifiedbootstate ro.boot.vbmeta.device_state ro.boot.veritymode \
   ro.boot.warranty_bit ro.warranty_bit ro.secure ro.debuggable ro.build.selinux \
-  persist.vendor.softdog ro.boot.product.vendor.sku; do printf "%s=%s\n" "$p" "$(getprop "$p")"; done'
+  persist.vendor.softdog ro.boot.product.vendor.sku persist.sys.disable_rescue sys.rescue_boot_count \
+  crashrecovery.rescue_boot_count; do printf "%s=%s\n" "$p" "$(getprop "$p")"; done'
 printf '\n--- build.getprop (personal data removed) ---\n' | tee -a "$OUT"
 getprop 2>/dev/null | scrub | tee -a "$OUT"
 
@@ -124,10 +125,16 @@ head2 "9. storage, root manager, APEX"
 run storage.df 10 'df /data'
 run storage.stage 10 'for d in /data/local/tmp/oneos /data/local/tmp/lineage_stage; do [ -e "$d" ] || [ -L "$d" ] || continue; ls -ld "$d"; done'
 run root.manager 15 'if [ -x /data/adb/ksud ]; then printf "kernelsu "; /data/adb/ksud -V; fi; if command -v magisk >/dev/null 2>&1; then printf "magisk "; magisk -v; printf "magisk-code "; magisk -V; fi; if [ -x /data/adb/apd ]; then printf "apatch "; /data/adb/apd -V; fi'
+# host_props_restore: how this host takes a property back after boot, and
+# whether a persist property survives the session (switcher/hosts/aosp.sh).
+run props.restore 10 'command -v resetprop; ls -l /data/adb/magisk/resetprop /data/adb/ksu/bin/resetprop 2>/dev/null; printf "persist.sys.disable_rescue=%s\n" "$(getprop persist.sys.disable_rescue)"'
 run apex.list 15 'grep -o "<apex-info [^>]*>" /apex/apex-info-list.xml 2>/dev/null | sed -n -E "s/.*moduleName=\"([^\"]+)\".*/\1/p" | sort -u'
 
 head2 "10. host watchdog (the switch has to keep it fed)"
 run host.watchdog 15 'ls -l /dev/watchdog* /dev/softdog 2>/dev/null; for p in $(pidof system_server); do for fd in /proc/$p/fd/*; do t=$(readlink "$fd" 2>/dev/null); case "$t" in /dev/watchdog*|/dev/softdog*) printf "system_server holds %s\n" "$t" ;; esac; done; done | sort -u'
+
+head2 "11. return preconditions (what must be true before the return may start)"
+run return.pre 10 'getprop sys.boot_completed; getprop init.svc.zygote; getprop init.svc.surfaceflinger; getprop init.svc.bootanim; ls -l /data/local/tmp/oneos 2>/dev/null | head -n 5'
 
 say ""
 say "done. send this file back: $OUT"
