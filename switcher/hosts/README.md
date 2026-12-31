@@ -121,6 +121,31 @@ Zero removed lines plus `sh -n` passing means the same lines still run, in the
 same order, at the same point in the session. It does **not** mean the change
 was verified on hardware; that is a separate step and it needs a device.
 
+## What a tester's probe answers, and what nobody has asked for yet
+
+`probe.sh` (and OneOS Probe 0.5.79, which makes the same reads) prints eleven
+sections. This is which contract function each one feeds, so a person holding a
+phone knows what to send back instead of guessing:
+
+| Function | Answered by | What the report gives it |
+| --- | --- | --- |
+| `host_probe` | 0, 1, 2 | build props, `ro.build.version.oneui` (which branch the switch is on), SDK, first API level, Treble, verified boot, kernel release, CPU |
+| `host_rescue_guard` | **not asked yet** | the probe reads `persist.vendor.softdog` but not `persist.sys.disable_rescue`, `sys.rescue_boot_count` or `crashrecovery.rescue_boot_count`; until that line exists this is a fact a tester pastes by hand |
+| `host_ui_stop`, `host_ui_keep_stopped` | 7 | `service list` and every `init.svc.*`, which is what decides whether `ctl.stop zygote` names a service that exists |
+| `host_ui_restore` | 7, plus the session's own record | the same service list, to check each service came back on the same pid |
+| `host_watchdogs` | 10 | the watchdog nodes, and which one `system_server` holds open |
+| `host_vendor_overlay` | 7, 9 | `/vendor/etc/vintf`, `/vendor/bin/hw`, vendor init files, the APEX list |
+| `host_daemon_tables` | 3, partly | the `SYSTEMSERVERCLASSPATH` jars and their SHA-256; the transaction codes still need the `dexdump` command the function prints |
+| `host_props_snapshot` | 1, partly | the full `getprop` with personal values removed is the before-state; there is no after-state read yet |
+| `host_props_restore` | **not asked yet** | how the host takes a property back after boot (setprop, resetprop, reboot) is in no section |
+| `host_selinux_labels` | 8 | the policy directories, the `.cil` hashes, and the type list |
+| `host_display_config` | 4, 5, 6 | `dumpsys SurfaceFlinger --display-id`, display config XML, input devices, port associations, backlight |
+| `host_hal_shims` | 7 | the full `service list`, which is what says which vendor namespaces the guest must shim |
+| `host_return_preconditions` | **not asked yet** | nothing dedicated; the return needs what section 7 gives plus the session's own record of what it stopped |
+
+Three of the fourteen have no probe read at all. That is the list to close before
+asking anyone to send a report.
+
 ## Staging
 
 The session scripts are shipped inside the app and written into the stage by
