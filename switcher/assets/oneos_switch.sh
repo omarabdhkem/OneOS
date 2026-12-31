@@ -860,6 +860,14 @@ fi
 # hole), from a phone with one default-capable internal display only (a fold's
 # two panels are left alone).
 rm -f "$STAGE/host_statusbar" "$STAGE/host_no_cutout"
+# host_statusbar_spec: this host's cutout spec, status bar height and corner
+# radius, scaled to the whole panel, plus the lens and rect pixel specs, written
+# to $STAGE/host_statusbar (or host_no_cutout for a panel with no cutout). Every
+# input is a host fact: which line of the display dump carries the spec, whether
+# dumpsys window prints the status bar frame, and the panel width it is scaled
+# against. Host-profile contract: a host that is not One UI replaces this body,
+# not the sequence around it.
+host_statusbar_spec() {
 if [ "$(printf '%s\n' "$HLINE" | grep -c .)" = 1 ]; then
     cut_after "$HLINE" 'cutoutSpec={' '}'; HCS=$R
     HSB=$(timeout 10 dumpsys window 2>/dev/null | sed -n "s/.*type=statusBars frame=\[0,0\]\[$HDW,\([0-9]*\)\].*/\1/p" | head -n 1)
@@ -906,6 +914,8 @@ if [ "$(printf '%s\n' "$HLINE" | grep -c .)" = 1 ]; then
         : > "$STAGE/host_no_cutout"
     fi
 fi
+}
+host_statusbar_spec
 echo "preflight: display statusbar block done $(date +%T)"
 # The panels' corner radius, for the guests the block above leaves out (0.4.76):
 # ColorOS on any phone and every guest on a Fold. An image has its own phone's

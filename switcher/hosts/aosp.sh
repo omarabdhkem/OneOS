@@ -126,6 +126,16 @@ host_rescue_guard() {
     return 0
 }
 
+# OPEN QUESTION. One UI's status bar height, cutout spec and corner radius come
+# out of its display dump and its window dump. AOSP prints a cutout in dumpsys
+# display and the status bar frame in dumpsys window, but the shape has not been
+# confirmed on a phone, and a spec that is wrong puts the guest's overlays in the
+# wrong place, so this refuses instead of guessing.
+host_statusbar_spec() {
+    host_open_question "this host's status bar height, cutout spec and corner radius, in the form the overlays need" \
+        "dumpsys display | grep -m1 -E 'DisplayDeviceInfo|cutout'; dumpsys window | grep -m1 'type=statusBars frame='; dumpsys SurfaceFlinger --display-id"
+}
+
 # READY. The panel's physical size in pixels, which guest_prepare.sh uses as the
 # stable display size for an image built for another panel. AOSP's wm prints it
 # as "Physical size: 1080x2340"; One UI's comes out of the display dump instead,
@@ -189,7 +199,7 @@ host_watchdogs_record() { host_watchdogs; }
 # refusal tells the tester what is missing. Delete a name here when its function
 # stops being an open question above.
 host_profile_ready() {
-    OPEN="host_ui_restore host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims host_return_preconditions"
+    OPEN="host_ui_restore host_statusbar_spec host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims host_return_preconditions"
     [ -z "$OPEN" ] && return 0
     echo "host profile aosp: not ready on this phone: still an open question: $OPEN"
     echo "host profile aosp: each one prints the command that answers it; the answers come from probe.sh on the phone"
