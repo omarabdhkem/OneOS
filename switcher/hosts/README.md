@@ -86,18 +86,18 @@ Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 | `host_ui_keep_stopped` | Keep them stopped if the host restarts them | `host_ui_keep_stopped()` (`oneos_switch.sh:81`), the keeper loop |
 | `host_ui_restore` | Put the host back exactly as it was | `return_to_oneui.sh` |
 | `host_watchdogs` | Find and keep fed whatever watchdog the host's system_server held | `host_watchdogs_record()` (`oneos_switch.sh:45`) + the feeder (`guest_prepare.sh:181`) |
-| `host_vendor_overlay` | Which vendor paths the guest is given, and with what overlay | `/odm` bind and its overlays (`guest_prepare.sh:554`) |
-| `host_daemon_tables` | The binder transaction tables of the host's installd, camera and oemnetd | `switcher/patches/host_installd*.txt`, `host_camera*.txt`, `host_oemnetd*.txt` |
-| `host_props_snapshot` | Save the host properties a session changes | `guest_props.sh` |
-| `host_props_restore` | Put them back, memory-only ones included | `guest_props.sh recover` |
-| `host_selinux_labels` | Which policy types exist, and what may be relabelled | `setenforce 0`, the `chcon` calls |
+| `host_vendor_overlay` | Which vendor paths the guest is given, and with what overlay | `/odm` unpacking and overlays, `guest_prepare.sh:506-560`. **Guest code:** moving it is a guest change, not a host extraction |
+| `host_daemon_tables` | The binder transaction tables of the host's installd, camera and oemnetd | The tables are host data in the repository: `switcher/patches/host_installd*.txt`, `host_camera*.txt`, `host_oemnetd*.txt`. Extracting it means the profile chooses which table is staged, not that code moves |
+| `host_props_snapshot` | Save the host properties a session changes | `guest_props.sh store-on` / `snapshot-persist`. **Guest code:** moving it is a guest change |
+| `host_props_restore` | Put them back, memory-only ones included | `guest_props.sh restore-persist` / `recover`. **Guest code:** moving it is a guest change |
+| `host_selinux_labels` | Which policy types exist, and what may be relabelled | `setenforce 0` and 16 `chcon` calls, all in `oneos_switch.sh`. Host code, but spread: this one is extractable as a move, and is the next candidate |
 | `host_panel_size` | The panel's physical size in pixels, the one number every other display fact is checked against | `host_panel_size()` (`oneos_switch.sh:964`): the physical width and height out of One UI's display dump |
 | `host_statusbar_spec` | The status bar height, cutout spec and corner radius the guest's overlays are built from | `host_statusbar_spec()` (`oneos_switch.sh:870`): One UI's display dump and window dump, scaled to the whole panel |
 | `host_cutout_holes` | The camera hole as a pixel rect on the whole panel, and the lens inside it | `host_cutout_holes()` (`oneos_switch.sh:818`): One UI's cutout line, scaled to the panel |
 | `host_input_ports` | Which touch devices the host has, what it calls them, and which display each is associated with | **Not in the switch.** The code is in `guest_start.sh:283-300`: it matches One UI's `sec_touchscreen` / `sec_touchscreen2` in the host's `input-port-associations.xml`, falling back to ports 147/148. Moving it is a **guest change, not a host extraction**, so it is named here and refuses in `aosp.sh` until someone takes that change on purpose |
 | `host_display_config` | The display and input-port configuration the guest is given. Its three display moves are done (panel size, status bar spec, cutout holes, above); the input-port half is `host_input_ports`, above | `guest_start.sh:217-613` |
-| `host_hal_shims` | The stubs a guest needs for the host's non-AOSP HALs | `switcher/patches/samsung_*`, the `vendor.samsung.*` handling |
-| `host_return_preconditions` | What must be true before the return may start | `return_to_oneui.sh` checks |
+| `host_hal_shims` | The stubs a guest needs for the host's non-AOSP HALs | No single place: `vendor.samsung.*` appears 16 times in `guest_prepare.sh`, 15 in `oneos_switch.sh` and once in `guest_start.sh`. There are **no** `switcher/patches/samsung_*` files, which an earlier version of this row claimed. **Guest code:** moving it is a guest change |
+| `host_return_preconditions` | What must be true before the return may start | The checks in `return_to_oneui.sh` (the `return_inplace.done` marker and what precedes it). Host code |
 
 ## What a profile may not do
 
