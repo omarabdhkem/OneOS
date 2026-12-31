@@ -1,0 +1,77 @@
+# Working in this repository
+
+OneOS runs a second Android system next to the phone's own, on a rooted phone,
+without flashing: a session script stops the stock framework, pivots into an
+image staged under `/data/local/tmp/oneos`, starts that system's own
+`system_server` on the same kernel, and puts the stock system back on the way
+out. It was built for Samsung phones on One UI; the work in `switcher/hosts/`
+generalises it to other brands and other Android versions.
+
+## The seam is the contract
+
+`switcher/hosts/README.md` is the authority for what a host profile is: the 13
+`host_*` functions, what each one needs from the host, and what a profile may
+not do. `switcher/hosts/ERAS.md` is the version axis (`hidl` / `aidl` /
+`aidl-14`) and gives, per era, the interface each function must speak.
+
+- A new brand is **a profile file**, never a fork of the session scripts.
+- Adding an Android version is **a row in `ERAS.md`** and a value from
+  `host_probe`, not a new profile.
+- The session scripts keep their order. A profile replaces host facts, not the
+  sequence.
+
+## Do not change
+
+- **Behaviour on Samsung.** The existing session scripts are the One UI profile
+  in place. Extraction moves lines; it does not rewrite them.
+- **`NOTICE` and `LICENSE`.** The `NOTICE` carries the OneLineage attribution.
+  One sentence in it is stale (OneLineage is Apache-2.0 since 2026-11-14); that
+  correction lives in `switcher/hosts/PROVENANCE.md` and correcting the
+  `NOTICE` itself is the maintainer's call.
+- **Attribution in the OneLineage-derived scripts** (`switcher/assets/`).
+
+## Verifying a change without a device
+
+There is no phone and no emulator here (no KVM, no Android SDK). Two checks run
+anywhere:
+
+```sh
+sh -n switcher/assets/oneos_switch.sh        # and every other script you touched
+python3 switcher/hosts/check-seam.py HEAD switcher/assets/oneos_switch.sh
+```
+
+`check-seam.py` fails if any line of the old version is gone. Zero removed lines
+plus `sh -n` means the same lines still run, in the same order, at the same
+point in the session.
+
+**That is a structural proof, not a run on hardware.** Never describe it as
+verified, tested, or working. The switch stops a live phone's framework; only a
+phone can show that it still does it correctly.
+
+If the Android toolchain is present, the unit tests must stay green:
+`:core:model:test`, `:core:root:testDebugUnitTest`, `:core:safety:test`
+(`docs/guest-runtime.md`). They do not cover the session scripts.
+
+## Open questions
+
+They are not TODOs to guess at. Each one is written where it is used:
+
+- `switcher/hosts/aosp.sh` — the nine functions that refuse print the exact
+  command that answers them. Keep that shape: refuse with the command, do not
+  invent a default.
+- `switcher/hosts/MATRIX.md` — one open question per cell, with its command.
+- `switcher/hosts/ANDROID-12.md` — what an Android 12 host has instead of the
+  Android 13 interfaces.
+
+If a change needs an answer only a phone can give, leave the function refusing
+and name the command. A wrong guess here costs someone's data.
+
+## Where the rest is
+
+| File | What it holds |
+| --- | --- |
+| `switcher/hosts/TESTER-RUNBOOK.md` | what a stranger with the right phone runs, and what to send back |
+| `switcher/hosts/MATRIX.md` | brand × Android version, the guest that exists per version, the empty cells |
+| `switcher/hosts/PROVENANCE.md` | licences, the OneLineage relationship, the pinned dependencies |
+| `switcher/hosts/probe.sh` | standalone read-only host report |
+| `docs/guest-runtime.md`, `docs/app/DESIGN.md` | how the guest runtime and the app are built |
