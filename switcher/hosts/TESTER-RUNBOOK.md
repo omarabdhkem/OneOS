@@ -14,12 +14,13 @@ answers it. Your report answers them.
 
 | | |
 | --- | --- |
-| Android | **13 or newer.** Below 13 the interfaces the guest asks for do not exist, and no guest image would work. |
+| Android | **12 or newer.** The host and the guest must be the same Android version, so an Android 12 phone gets an Android 12 guest: LineageOS 19.1 (933.8 MB) or Google's AOSP 12 GSI (~892 MiB). Android 11 and older has no guest image and is not a target. |
 | RAM | **6 GB or more.** One framework runs at a time, so the cost is the guest's on top of the host's daemons. |
 | Free space on `/data` | **15 GB.** The image is 1-3 GB and the guest's own data grows. |
 | Root | **Required.** KernelSU is what the project is tested with; Magisk and APatch are detected but untested. |
 | Bootloader | Unlocked, or root obtained without unlocking. A locked phone cannot be helped. |
 | Brand | Anything that is not Samsung: Pixel, Motorola, Nokia/HMD, Sony, Nothing, OnePlus, Xiaomi, Oppo. The closer the stock system is to AOSP, the smaller the work. |
+| The guest on your phone | A GSI of the same Android version: on Android 12 that is LineageOS 19.1 or Google's AOSP 12 build, both under a gigabyte. It carries no brand skin, so what you get is a second, lighter system, not another company's UI. |
 
 Do not start if the phone is your only phone and you cannot afford to lose what
 is on it. Nothing here touches your data, but a report is not worth a risk you
@@ -100,7 +101,7 @@ a target" with the reason. Nothing is promised before the report arrives.
 | `su: not found`, or no root prompt | No root, or the app was not allowed | Allow it in KernelSU/Magisk › superuser, then run again |
 | "Not a Samsung phone" | Expected on your phone. It is a report row, not a stop | Carry on with Run tests |
 | Run tests is missing, or the app closes | The probe edition refuses this phone | Use `probe.sh` (Step 2) |
-| `Android SDK 3x is below the floor (33)` | Android 12 or older | Nothing to do yet: no guest image exists for it |
+| `Android SDK 3x is below the floor (31)` | Android 11 or older | Nothing to do yet: no guest image exists for it |
 | `no arm64-v8a` | 32-bit-only phone | Not a target |
 | A section of the report is empty | The phone does not have that thing, or root did not answer for it | Send it anyway; an empty section is an answer |
 | The report is huge | Normal: the property dump is the biggest part | Send the zip; if the channel refuses it, send `props/key.txt`, `hal/services.txt`, `display/*.xml`, `input/*.xml` and `root/manager.txt` |

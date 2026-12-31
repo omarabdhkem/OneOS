@@ -3,11 +3,13 @@
 # Motorola, Nokia/HMD, Sony, Nothing), with root and an unlocked bootloader.
 #
 # Target assumptions, settled 2026-12-31:
-#   - Android 13 (API 33) or newer. Below that the switch cannot work: the
-#     guest asks for android.hardware.graphics.composer3.IComposer and
-#     android.hardware.audio.core.IModule, and both are AIDL interfaces that
-#     only exist from Android 13. An older host has HIDL composer 2.x and
-#     audio 7.x and cannot answer.
+#   - Android 12 (API 31) or newer. The floor is set by the guest image, not by
+#     the host: a host and its guest must be the same Android version
+#     (Gates.kt:524), and Android 12 guests exist as GSIs (LineageOS 19.1,
+#     Google's aosp_arm64 build), so an Android 12 host with an Android 12 guest
+#     is a valid pair. What changes between generations is the HAL era, and
+#     host_probe records it: Android 12 hosts have HIDL composer 2.4 and audio
+#     7.x, Android 13+ hosts have the AIDL composer3 and audio.core.IModule.
 #   - 6 GB of RAM or more. One framework runs at a time (the host's is stopped),
 #     so the cost is the guest's system_server + zygote + surfaceflinger on top
 #     of the host's daemons and vendor HALs, which stay up.
@@ -45,16 +47,24 @@ host_probe() {
             echo "host profile aosp: ro.build.version.sdk is '$HOST_SDK'; cannot tell the Android version"
             return 1 ;;
     esac
-    if [ "$HOST_SDK" -lt 33 ]; then
-        echo "host profile aosp: Android SDK $HOST_SDK is below the floor (33 = Android 13):"
-        echo "  the guest needs AIDL composer3 and audio.core.IModule, which this host does not have."
+    if [ "$HOST_SDK" -lt 31 ]; then
+        echo "host profile aosp: Android SDK $HOST_SDK is below the floor (31 = Android 12):"
+        echo "  no Android ${HOST_SDK} guest image exists, and the host and its guest must be the same version."
         return 1
     fi
     case "$HOST_ABI64" in
         *arm64-v8a*) ;;
         *) echo "host profile aosp: no arm64-v8a in ro.product.cpu.abilist64 ('$HOST_ABI64')"; return 1 ;;
     esac
-    echo "host profile aosp: $HOST_BRAND $HOST_MODEL ($HOST_DEVICE), SDK $HOST_SDK, $HOST_SOC"
+    # HAL era: the guest has to be built for this, so it is a host fact.
+    if service list 2>/dev/null | grep -q 'composer3'; then
+        HOST_HAL_ERA=aidl
+    elif service list 2>/dev/null | grep -q 'graphics.composer@2'; then
+        HOST_HAL_ERA=hidl
+    else
+        HOST_HAL_ERA=unknown
+    fi
+    echo "host profile aosp: $HOST_BRAND $HOST_MODEL ($HOST_DEVICE), SDK $HOST_SDK, $HOST_SOC, HAL era $HOST_HAL_ERA"
     return 0
 }
 
@@ -108,7 +118,7 @@ host_ui_restore() {
 }
 
 host_vendor_overlay() {
-    host_open_question "which vendor paths the guest is given, and with which overlay" \
+    host_open_question "which vendor paths the guest is given, and with which overlay (on Android 12 expect fewer: the HALs are HIDL and stable)" \
         "ls -l /vendor/etc/vintf/manifest.xml /odm/etc/vintf/manifest/; service list | grep -E 'composer|audio|radio|sensors'"
 }
 
@@ -138,7 +148,7 @@ host_display_config() {
 }
 
 host_hal_shims() {
-    host_open_question "which vendor HAL namespaces this host registers, so the guest knows what to shim" \
+    host_open_question "which vendor HAL namespaces this host registers, so the guest knows what to shim (smaller on Android 12: HIDL is stable ABI)" \
         "service list | sed -n -E 's/^[0-9]+[[:space:]]+([^:]+):.*/\\1/p' | grep -v '^android\\.'"
 }
 

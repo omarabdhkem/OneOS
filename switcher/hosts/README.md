@@ -16,10 +16,11 @@ Two of them are extracted and live in `switcher/assets/oneos_switch.sh`:
 because a new file has to be staged by the app's lists before a session can
 read it (see "Staging" below).
 
-`aosp.sh` is the second profile. Four of its functions are written and read the
-host without needing a device (`host_probe`, `host_ui_stop`,
-`host_ui_keep_stopped`, `host_watchdogs`); the rest print the exact command
-that answers them and refuse. `probe.sh` is the standalone read-only probe, and
+`aosp.sh` is the second profile, written for **Android 12 and newer** (see
+`ANDROID-12.md`: the floor is the guest image, not the host). Four of its
+functions are written and read the host without needing a device (`host_probe`,
+`host_ui_stop`, `host_ui_keep_stopped`, `host_watchdogs`); the rest print the
+exact command that answers them and refuse. `probe.sh` is the standalone read-only probe, and
 `TESTER-RUNBOOK.md` is what a tester with the right phone runs and sends back.
 
 Nothing in this phase switches a phone: the report is the deliverable, and the
