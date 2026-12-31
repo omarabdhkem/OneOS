@@ -11,11 +11,19 @@ one OEM's names. A host that is not One UI is a second profile, not a fork of
 `oneos_switch.sh`.
 
 **What exists today.** Eight of the functions below are extracted and called:
-`host_watchdogs_record()` (`oneos_switch.sh:45`, called `:1750`),
-`host_ui_keep_stopped()` (`:81`, called `:1815`), `host_ui_stop()` (`:1685`,
-called `:1814`), `host_rescue_guard()` (`:1447`, called `:1456`) and
-`host_ui_restore()` (`return_to_oneui.sh:1257`, called
-`:1683`), `host_panel_size()` (`:964`, called `:972`) and `host_statusbar_spec()` (`:870`, called `:918`) and `host_cutout_holes()` (`:818`, called `:863`). They are the One UI code **moved verbatim**, and they do not yet meet
+`host_watchdogs_record()`, `host_ui_keep_stopped()`, `host_ui_stop()`,
+`host_rescue_guard()`, `host_panel_size()`, `host_statusbar_spec()` and
+`host_cutout_holes()`, all defined once in `oneos_switch.sh` and called from the
+step they belong to (`[1/6]`, the display preflight, `[4b/6]`), plus
+`host_ui_restore()`, which lives in `return_to_oneui.sh` and is called at its
+`[4/4]` step.
+
+No line numbers here on purpose. A function name is grep-able, and a line number
+in a table about a file that is still being edited is only true of the commit
+that wrote it: the six that were in this file went stale within one series of
+four commits. Where a row still cites one, it is a range of code with no
+function to grep for, and it is marked as of 2026-12-31.
+They are the One UI code **moved verbatim**, and they do not yet meet
 the shape in "The contract" below: they take no arguments, read the session's
 globals, and report a failure by calling `refuse` or `failsafe`, which exit. The
 conformance table lists what each still needs. **None of the eight conforms yet:**
@@ -66,36 +74,39 @@ bodies are not there yet (see the conformance table).
 
 | Function | Where | Args | Returns status | Says why | What it still needs |
 | --- | --- | --- | --- | --- | --- |
-| `host_watchdogs_record` | `oneos_switch.sh:45`, called `:1742` | none | no, the last command's | no | return 1 when `$STAGE` cannot be written; keep a discovery miss non-fatal |
-| `host_ui_keep_stopped` | `oneos_switch.sh:81`, called `:1815` | none | no | no | report whether the keeper actually started |
-| `host_ui_stop` | `oneos_switch.sh:1685`, called `:1814` | none | no: nothing in it is checked, a failed `setprop` or `kill` is silent | no | check `init.svc.zygote` reads `stopped` and return 1 when it does not |
-| `host_rescue_guard` | `oneos_switch.sh:1447`, called `:1456` | none | no, the last command's | no: the check only echoes | write through a function that returns the failure, and return 1 when the flag did not take |
-| `host_panel_size` | `oneos_switch.sh:964`, called `:972` | none: reads `$MPW` and `$MLINE` from the session | no: it writes the file or writes nothing | no | take the width it needs as an argument, and return 1 when nothing was written |
-| `host_statusbar_spec` | `oneos_switch.sh:870`, called `:918` | none: reads `$HLINE`, `$HDW`, `$HPW`, `$HOLES`, `$HOST_TAB_S9_FE` | no | no | return 1 when it wrote neither file, and take the panel width as an argument |
-| `host_cutout_holes` | `oneos_switch.sh:818`, called `:863` | none: reads `$HLINE` and `$ONEOS_GUEST_HOLE_Y` | no | no | return 1 when it wrote no file, and take the display dump as an argument instead of reading `$HLINE` |
-| `host_ui_restore` | `return_to_oneui.sh:1257`, called `:1683` | none | no: 22 failure paths call `failsafe` | via `failsafe` | separate "cannot continue" (exit) from "did not fully restore" (return non-zero) |
+| `host_watchdogs_record` | `oneos_switch.sh`, defined at the seam, called from inside `host_ui_stop` | none | no, the last command's | no | return 1 when `$STAGE` cannot be written; keep a discovery miss non-fatal |
+| `host_ui_keep_stopped` | `oneos_switch.sh`, called with `host_ui_stop` at the `[4b/6]` stop | none | no | no | report whether the keeper actually started |
+| `host_ui_stop` | `oneos_switch.sh`, called at the `[4b/6]` stop | none | no: nothing in it is checked, a failed `setprop` or `kill` is silent | no | check `init.svc.zygote` reads `stopped` and return 1 when it does not |
+| `host_rescue_guard` | `oneos_switch.sh`, called at the `[1/6]` RescueParty step | none | no, the last command's | no: the check only echoes | write through a function that returns the failure, and return 1 when the flag did not take |
+| `host_panel_size` | `oneos_switch.sh`, called in the display preflight | none: reads `$MPW` and `$MLINE` from the session | no: it writes the file or writes nothing | no | take the width it needs as an argument, and return 1 when nothing was written |
+| `host_statusbar_spec` | `oneos_switch.sh`, called in the display preflight after the panel size | none: reads `$HLINE`, `$HDW`, `$HPW`, `$HOLES`, `$HOST_TAB_S9_FE` | no | no | return 1 when it wrote neither file, and take the panel width as an argument |
+| `host_cutout_holes` | `oneos_switch.sh`, called in the display preflight before the status bar spec | none: reads `$HLINE` and `$ONEOS_GUEST_HOLE_Y` | no | no | return 1 when it wrote no file, and take the display dump as an argument instead of reading `$HLINE` |
+| `host_ui_restore` | `return_to_oneui.sh`, called at its `[4/4]` step | none | no: 22 failure paths call `failsafe` | via `failsafe` | separate "cannot continue" (exit) from "did not fully restore" (return non-zero) |
 
 Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 `return_to_oneui.sh:683`) already carries the `host_` prefix and is unrelated.
 
 | Function | What the switch needs | Samsung (One UI) today |
 | --- | --- | --- |
+
+*No line numbers in this table: a function name is grep-able, and a number in a row about a file still being edited is only true of the commit that wrote it. The three ranges that remain are code with no function to grep for, and they are marked as of 2026-12-31.*
+
 | `host_probe` | Fill the host facts the rest of the profile branches on | reads `ro.build.version.oneui`, `ro.soc.*`, `ro.product.*` |
-| `host_rescue_guard` | Which property holds RescueParty's disable flag, and how this host's property space is written at all | `host_rescue_guard()` (`oneos_switch.sh:1447`): `set_prop persist.sys.disable_rescue`, `sys.rescue_boot_count`, `crashrecovery.rescue_boot_count`, through One UI's property area |
-| `host_ui_stop` | Stop the host's UI so its system_server and zygote stop answering | `host_ui_stop()` (`oneos_switch.sh:1685`): `ctl.stop zygote`, `zygote_secondary`, `surfaceflinger` |
-| `host_ui_keep_stopped` | Keep them stopped if the host restarts them | `host_ui_keep_stopped()` (`oneos_switch.sh:81`), the keeper loop |
+| `host_rescue_guard` | Which property holds RescueParty's disable flag, and how this host's property space is written at all | `host_rescue_guard()`: `set_prop persist.sys.disable_rescue`, `sys.rescue_boot_count`, `crashrecovery.rescue_boot_count`, through One UI's property area |
+| `host_ui_stop` | Stop the host's UI so its system_server and zygote stop answering | `host_ui_stop()`: `ctl.stop zygote`, `zygote_secondary`, `surfaceflinger` |
+| `host_ui_keep_stopped` | Keep them stopped if the host restarts them | `host_ui_keep_stopped()`, the keeper loop |
 | `host_ui_restore` | Put the host back exactly as it was | `return_to_oneui.sh` |
-| `host_watchdogs` | Find and keep fed whatever watchdog the host's system_server held | `host_watchdogs_record()` (`oneos_switch.sh:45`) + the feeder (`guest_prepare.sh:181`) |
-| `host_vendor_overlay` | Which vendor paths the guest is given, and with what overlay | `/odm` unpacking and overlays, `guest_prepare.sh:506-560`. **Guest code:** moving it is a guest change, not a host extraction |
+| `host_watchdogs` | Find and keep fed whatever watchdog the host's system_server held | `host_watchdogs_record()` + the feeder in `guest_prepare.sh` (as of 2026-12-31: `:181`) |
+| `host_vendor_overlay` | Which vendor paths the guest is given, and with what overlay | `/odm` unpacking and overlays in `guest_prepare.sh` (as of 2026-12-31: `:506-560`). **Guest code:** moving it is a guest change, not a host extraction |
 | `host_daemon_tables` | The binder transaction tables of the host's installd, camera and oemnetd | The tables are host data in the repository: `switcher/patches/host_installd*.txt`, `host_camera*.txt`, `host_oemnetd*.txt`. Extracting it means the profile chooses which table is staged, not that code moves |
 | `host_props_snapshot` | Save the host properties a session changes | `guest_props.sh store-on` / `snapshot-persist`. **Guest code:** moving it is a guest change |
 | `host_props_restore` | Put them back, memory-only ones included | `guest_props.sh restore-persist` / `recover`. **Guest code:** moving it is a guest change |
 | `host_selinux_labels` | Which policy types exist, and what may be relabelled | `setenforce 0` and 16 `chcon` calls, all in `oneos_switch.sh`. Host code, but spread: this one is extractable as a move, and is the next candidate |
-| `host_panel_size` | The panel's physical size in pixels, the one number every other display fact is checked against | `host_panel_size()` (`oneos_switch.sh:964`): the physical width and height out of One UI's display dump |
-| `host_statusbar_spec` | The status bar height, cutout spec and corner radius the guest's overlays are built from | `host_statusbar_spec()` (`oneos_switch.sh:870`): One UI's display dump and window dump, scaled to the whole panel |
-| `host_cutout_holes` | The camera hole as a pixel rect on the whole panel, and the lens inside it | `host_cutout_holes()` (`oneos_switch.sh:818`): One UI's cutout line, scaled to the panel |
-| `host_input_ports` | Which touch devices the host has, what it calls them, and which display each is associated with | **Not in the switch.** The code is in `guest_start.sh:283-300`: it matches One UI's `sec_touchscreen` / `sec_touchscreen2` in the host's `input-port-associations.xml`, falling back to ports 147/148. Moving it is a **guest change, not a host extraction**, so it is named here and refuses in `aosp.sh` until someone takes that change on purpose |
-| `host_display_config` | The display and input-port configuration the guest is given. Its three display moves are done (panel size, status bar spec, cutout holes, above); the input-port half is `host_input_ports`, above | `guest_start.sh:217-613` |
+| `host_panel_size` | The panel's physical size in pixels, the one number every other display fact is checked against | `host_panel_size()`: the physical width and height out of One UI's display dump |
+| `host_statusbar_spec` | The status bar height, cutout spec and corner radius the guest's overlays are built from | `host_statusbar_spec()`: One UI's display dump and window dump, scaled to the whole panel |
+| `host_cutout_holes` | The camera hole as a pixel rect on the whole panel, and the lens inside it | `host_cutout_holes()`: One UI's cutout line, scaled to the panel |
+| `host_input_ports` | Which touch devices the host has, what it calls them, and which display each is associated with | **Not in the switch.** The code is in `guest_start.sh` at the port-association read (as of 2026-12-31: `:500-507`): it matches One UI's `sec_touchscreen` / `sec_touchscreen2` in the host's `input-port-associations.xml`, falling back to ports 147/148. Moving it is a **guest change, not a host extraction**, so it is named here and refuses in `aosp.sh` until someone takes that change on purpose |
+| `host_display_config` | The display and input-port configuration the guest is given. Its three display moves are done (panel size, status bar spec, cutout holes, above); the input-port half is `host_input_ports`, above | `guest_start.sh`'s display section (as of 2026-12-31: `:217-613`) |
 | `host_hal_shims` | The stubs a guest needs for the host's non-AOSP HALs | No single place: `vendor.samsung.*` appears 16 times in `guest_prepare.sh`, 15 in `oneos_switch.sh` and once in `guest_start.sh`. There are **no** `switcher/patches/samsung_*` files, which an earlier version of this row claimed. **Guest code:** moving it is a guest change |
 | `host_return_preconditions` | What must be true before the return may start | The checks in `return_to_oneui.sh` (the `return_inplace.done` marker and what precedes it). Host code |
 
