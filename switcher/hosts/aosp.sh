@@ -1,47 +1,148 @@
 #!/system/bin/sh
-# AOSP host profile: a phone that runs AOSP or a light skin on it, with root,
-# and whose vendor HALs are the AOSP interfaces at the version its Android
-# release shipped.
+# AOSP host profile: a phone whose stock system is AOSP or close to it (Pixel,
+# Motorola, Nokia/HMD, Sony, Nothing), with root and an unlocked bootloader.
 #
-# STATUS: skeleton. Nothing sources this file yet, and every function below is
-# a named open question rather than a guess. Each one is written to fail loudly
-# so a session on a host it does not know stops in the preflight instead of
-# half-switching the phone.
+# Target assumptions, settled 2026-12-31:
+#   - Android 13 (API 33) or newer. Below that the switch cannot work: the
+#     guest asks for android.hardware.graphics.composer3.IComposer and
+#     android.hardware.audio.core.IModule, and both are AIDL interfaces that
+#     only exist from Android 13. An older host has HIDL composer 2.x and
+#     audio 7.x and cannot answer.
+#   - 6 GB of RAM or more. One framework runs at a time (the host's is stopped),
+#     so the cost is the guest's system_server + zygote + surfaceflinger on top
+#     of the host's daemons and vendor HALs, which stay up.
+#   - 15 GB free on /data: the image is 1-3 GB and the guest's own /data grows.
 #
-# What a session needs before any of this can be filled in (each is a question
-# only a device answers):
-#   1. which init services carry the UI on this host, and whether stopping them
-#      leaves the vendor HALs running (One UI's do; AOSP's zygote is the same
-#      name, but the vendor init .rc files are the OEM's).
-#   2. which watchdog node the host's system_server holds, and whether it is
-#      the kernel's hardware one (fed by init) or a vendor software one.
-#   3. the binder transaction tables of the host's installd, camera and netd,
-#      generated from its own framework.jar (the generator exists:
-#      scripts/aidl-table.py).
-#   4. which vendor HAL versions the host actually registers, because the guest
-#      has to speak them: composer3 and audio.core.IModule are AIDL interfaces
-#      that only exist from Android 13, so an older host cannot satisfy an
-#      Android 16 guest.
+# STATUS: the four functions marked READY read the host and need no device to
+# be written correctly. Every other function is an OPEN QUESTION: it prints the
+# exact command that answers it and returns non-zero, so a session stops in the
+# preflight instead of half-switching a phone on a guess.
+#
+# Nothing sources this file yet. See README.md for the contract and for the
+# three lists a new staged file has to join before a phone can read it.
 
 host_profile_name() { echo "aosp"; }
 
-# Returns non-zero: a host profile that has not been filled in must stop the
-# session, never run it on defaults.
-host_not_implemented() {
-    echo "host profile aosp: $1 is not implemented for this host yet"
+# host_open_question <what> <command that answers it>
+host_open_question() {
+    echo "host profile aosp: OPEN QUESTION: $1"
+    echo "host profile aosp: answer it with: $2"
     return 1
 }
 
-host_probe() { host_not_implemented host_probe; }
-host_ui_stop() { host_not_implemented host_ui_stop; }
-host_ui_keep_stopped() { host_not_implemented host_ui_keep_stopped; }
-host_ui_restore() { host_not_implemented host_ui_restore; }
-host_watchdogs() { host_not_implemented host_watchdogs; }
-host_vendor_overlay() { host_not_implemented host_vendor_overlay; }
-host_daemon_tables() { host_not_implemented host_daemon_tables; }
-host_props_snapshot() { host_not_implemented host_props_snapshot; }
-host_props_restore() { host_not_implemented host_props_restore; }
-host_selinux_labels() { host_not_implemented host_selinux_labels; }
-host_display_config() { host_not_implemented host_display_config; }
-host_hal_shims() { host_not_implemented host_hal_shims; }
-host_return_preconditions() { host_not_implemented host_return_preconditions; }
+# READY. Reads the host facts the rest of the profile branches on. Fails when
+# the host is below the Android 13 floor, which is a refusal, not a warning.
+host_probe() {
+    HOST_SDK=$(getprop ro.build.version.sdk)
+    HOST_BRAND=$(getprop ro.product.brand)
+    HOST_MODEL=$(getprop ro.product.model)
+    HOST_DEVICE=$(getprop ro.product.device)
+    HOST_SOC=$(getprop ro.soc.model)
+    HOST_ABI64=$(getprop ro.product.cpu.abilist64)
+    HOST_BUILD=$(getprop ro.build.fingerprint)
+    case "$HOST_SDK" in
+        ''|*[!0-9]*)
+            echo "host profile aosp: ro.build.version.sdk is '$HOST_SDK'; cannot tell the Android version"
+            return 1 ;;
+    esac
+    if [ "$HOST_SDK" -lt 33 ]; then
+        echo "host profile aosp: Android SDK $HOST_SDK is below the floor (33 = Android 13):"
+        echo "  the guest needs AIDL composer3 and audio.core.IModule, which this host does not have."
+        return 1
+    fi
+    case "$HOST_ABI64" in
+        *arm64-v8a*) ;;
+        *) echo "host profile aosp: no arm64-v8a in ro.product.cpu.abilist64 ('$HOST_ABI64')"; return 1 ;;
+    esac
+    echo "host profile aosp: $HOST_BRAND $HOST_MODEL ($HOST_DEVICE), SDK $HOST_SDK, $HOST_SOC"
+    return 0
+}
+
+# READY. The init service names are AOSP's, so they are the same on every host
+# that is not an OEM rewrite: zygote, zygote_secondary on 64/32 phones, and
+# surfaceflinger. Stopping them is what makes one framework run at a time.
+host_ui_stop() {
+    setprop ctl.stop zygote
+    [ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary
+    setprop ctl.stop surfaceflinger
+    setprop ctl.stop bootanim
+    return 0
+}
+
+# READY. init restarts what it is told to stop, and a vendor composer's .rc can
+# carry "onrestart restart surfaceflinger"; this keeps them down. The loop ends
+# when return_to_oneui.sh matches its command line, exactly as on One UI.
+host_ui_keep_stopped() {
+    nohup sh -c "while true; do for s in zygote zygote_secondary surfaceflinger bootanim; do
+        [ \"\$(getprop init.svc.\$s)\" = running ] && setprop ctl.stop \$s; done; sleep 0.5; done" \
+        </dev/null >/dev/null 2>&1 &
+    return 0
+}
+
+# READY. Which watchdog the host's own system_server held open, plus any node
+# the kernel lists as a software watchdog. Same discovery as One UI's, because
+# the Samsung version was already discovery-based, not a fixed path.
+host_watchdogs() {
+    rm -f "$STAGE/host_softdog_nodes"
+    for p in $(pidof system_server); do
+        for fd in /proc/$p/fd/*; do
+            t=$(readlink "$fd" 2>/dev/null)
+            case "$t" in /dev/watchdog*|/dev/softdog*) echo "$t" ;; esac
+        done
+    done 2>/dev/null | sort -u > "$STAGE/host_softdog_nodes"
+    for w in /sys/class/watchdog/watchdog*; do
+        [ -d "$w" ] || continue
+        case "$(cat "$w/identity" 2>/dev/null)" in
+            *[Ss]oftware*) echo "/dev/${w##*/}" ;;
+        esac
+    done 2>/dev/null >> "$STAGE/host_softdog_nodes"
+    sort -u -o "$STAGE/host_softdog_nodes" "$STAGE/host_softdog_nodes" 2>/dev/null
+    [ -s "$STAGE/host_softdog_nodes" ] || rm -f "$STAGE/host_softdog_nodes"
+    echo "host profile aosp: watchdog nodes: $(tr '\n' ' ' < "$STAGE/host_softdog_nodes" 2>/dev/null)"
+    return 0
+}
+
+host_ui_restore() {
+    host_open_question "what the host must be given back, in what order" \
+        "run the probe (switcher/hosts/probe.sh) on this host and send the report; the restore order follows from which services the switch stopped"
+}
+
+host_vendor_overlay() {
+    host_open_question "which vendor paths the guest is given, and with which overlay" \
+        "ls -l /vendor/etc/vintf/manifest.xml /odm/etc/vintf/manifest/; service list | grep -E 'composer|audio|radio|sensors'"
+}
+
+host_daemon_tables() {
+    host_open_question "the binder transaction tables of this host's installd, camera and netd" \
+        "unzip -p /system/framework/framework.jar 'classes*.dex' > /tmp/f.dex; /apex/com.android.art/bin/dexdump -d /tmp/f.dex > /tmp/f.txt; scripts/aidl-table.py /tmp/f.txt android.os.IInstalld android.hardware.ICameraService"
+}
+
+host_props_snapshot() {
+    host_open_question "which properties this host's session changes and must get back" \
+        "getprop | grep -E '^\\[(persist|ro)\\.' > /data/local/tmp/host-props-before.txt  (run it before a session and again after)"
+}
+
+host_props_restore() {
+    host_open_question "how this host takes a property back after boot (setprop, resetprop, or a reboot)" \
+        "getprop init.svc.<service> and resetprop --help on this host; the One UI path uses resetprop for persist.* and ro.*"
+}
+
+host_selinux_labels() {
+    host_open_question "which policy types exist on this host, and what may be relabelled" \
+        "getenforce; grep -h -o -E '^\\(type [^ )]+' /system/etc/selinux/*.cil /vendor/etc/selinux/*.cil | sort -u"
+}
+
+host_display_config() {
+    host_open_question "this host's display and input-port configuration, and whether the guest can reuse it" \
+        "dumpsys SurfaceFlinger --display-id; cat /vendor/etc/displayconfig/*.xml /vendor/etc/input-port-associations.xml"
+}
+
+host_hal_shims() {
+    host_open_question "which vendor HAL namespaces this host registers, so the guest knows what to shim" \
+        "service list | sed -n -E 's/^[0-9]+[[:space:]]+([^:]+):.*/\\1/p' | grep -v '^android\\.'"
+}
+
+host_return_preconditions() {
+    host_open_question "what must be true before the return may start on this host" \
+        "getprop init.svc.zygote; dumpsys SurfaceFlinger --display-id; cat /data/local/tmp/oneos/session.env (if a session ran)"
+}

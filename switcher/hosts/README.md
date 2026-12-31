@@ -10,10 +10,20 @@ set of shell functions, and the session scripts call them instead of hardcoding
 one OEM's names. A host that is not One UI is a second profile, not a fork of
 `oneos_switch.sh`.
 
-**Nothing here is wired yet.** The functions documented below are the contract;
-`host_watchdogs_record()` is the first one actually extracted, and it still
-lives in `switcher/assets/oneos_switch.sh` because a new file has to be staged
-by the app's file list before a session can read it (see "Staging" below).
+**Nothing here is wired yet.** The functions documented below are the contract.
+Two of them are extracted and live in `switcher/assets/oneos_switch.sh`:
+`host_watchdogs_record()` and `host_ui_keep_stopped()`. They stay in that file
+because a new file has to be staged by the app's lists before a session can
+read it (see "Staging" below).
+
+`aosp.sh` is the second profile. Four of its functions are written and read the
+host without needing a device (`host_probe`, `host_ui_stop`,
+`host_ui_keep_stopped`, `host_watchdogs`); the rest print the exact command
+that answers them and refuse. `probe.sh` is the standalone read-only probe, and
+`TESTER-RUNBOOK.md` is what a tester with the right phone runs and sends back.
+
+Nothing in this phase switches a phone: the report is the deliverable, and the
+profile is written from it.
 
 ## The contract
 

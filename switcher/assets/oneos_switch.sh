@@ -73,6 +73,43 @@ sort -u -o "$STAGE/host_softdog_nodes" "$STAGE/host_softdog_nodes" 2>/dev/null
 [ -s "$STAGE/host_softdog_nodes" ] || rm -f "$STAGE/host_softdog_nodes"
 }
 
+# host_ui_keep_stopped: init resurrects the services the switch stopped, and
+# the vendor composer's rc restarts surfaceflinger. One keeper loop keeps them
+# down for the whole session; return_to_oneui.sh ends it by matching its command
+# line. The 0.2 s/1 s split is the 0.5.18 cost fix: 9 getprop processes every
+# 0.2 s were about 9 % of a core for a whole session.
+host_ui_keep_stopped() {
+# Suppress the host zygote, so Samsung init does not resurrect it. OneOS: and
+# the host surfaceflinger: guest_start.sh restarts the vendor composer, whose
+# rc has "onrestart restart surfaceflinger", and the revived Samsung
+# surfaceflinger then answered the guest's private SurfaceFlinger calls
+# (ColorOS's OPlusRefreshRateConfigs got a SecurityException and took
+# system_server down). init.svc.* only covers init's services, never the
+# guest's own surfaceflinger. return_to_oneui.sh kills this loop by matching
+# "ctl.stop zygote".
+# A guest_audio.flag from an earlier session must not make the loop below stop
+# Samsung's audioserver in a session that keeps it (ONEOS_GUEST_AUDIO=0).
+# One UI's dumpstate and bugreport services too (0.4.71): a guest's ctl.start reaches One UI's init,
+# whose dumpstate dumps every service, One UI's vold among them. vold's DUMP permission check waited
+# 47 s for the guest's permission service, and init rebooted the phone right after ("reboot,vold-failed",
+# 0.4.69 A15 c2da41ee: dumpstate pid 10916, "Check passed after 47063ms", shutdown 0.3 s later).
+rm -f "$STAGE/data/guest_audio.flag" "$STAGE/guest_boot_done"
+# 0.5.18 (owner, A36: Nothing OS sluggish): 9 getprop processes every 0.2 s were about 9 % of a core all session.
+# Zygote and surfaceflinger still every 0.2 s; bootanim, audioserver and the dump services every second.
+# zygote64_32 phones (11-19 report 9edcee1b, S23 Ultra on Nothing OS, 0.5.24): One UI's 32-bit zygote
+# came back during the switch and, with ro.product.cpu.abilist32 blank for the session
+# (guest_props.sh), aborted at once ("app_process: Unable to determine ABI list from property
+# ro.product.cpu.abilist32"), 9 times in 40 s. It is an updatable service: init ran
+# flags_health_check UPDATABLE_CRASHING and the return ended in "reboot,rollback_staged_install
+# (zygote_secondary)". Checked once a second while "running" only, it was missed between crashes
+# (init's state is "restarting" there). Now every 0.2 s, "restarting" too, on phones that have it.
+ZS2=0; [ -n "$(getprop init.svc.zygote_secondary)" ] && ZS2=1
+PSDK=0; [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ] && [ -n "$(getprop init.svc.perfsdkserver)" ] && PSDK=1
+# Adaptive throttle (0.5.61 + screen-off deep sleep reduction): every 0.2 s while booting and for 30 s after
+# guest_boot_done (or on any stopped hit), then 1 s screen-on / 3 s screen-off to avoid unnecessary getprop forks.
+nohup $BB sh -c "ticks=0; n=0; while true; do hit=0; case \"\$(getprop init.svc.zygote)\" in running|restarting) setprop ctl.stop zygote; hit=1 ;; esac; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary; hit=1 ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && { setprop ctl.stop surfaceflinger; hit=1; }; [ \$hit = 1 ] && ticks=0; n=\$((n + 1)); if [ \$ticks -ge 150 ] || [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; for s in dumpstate dumpstatez bugreport bugreportd; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; if [ $PSDK = 1 ]; then case \"\$(getprop init.svc.perfsdkserver)\" in running|restarting) setprop ctl.stop perfsdkserver; : > $STAGE/perfsdk_stopped ;; esac; fi; fi; if [ ! -f $STAGE/guest_boot_done ]; then ticks=0; sleep 0.2; elif [ \$ticks -lt 150 ]; then ticks=\$((ticks + 1)); sleep 0.2; else on=0; for b in /sys/class/backlight/*/brightness; do [ -r \"\$b\" ] || continue; bv=0; read -r bv < \"\$b\" 2>/dev/null; case \"\$bv\" in ''|0|*[!0-9]*) ;; *) on=1; break ;; esac; done; if [ \$on = 1 ]; then sleep 1; else sleep 3; fi; fi; done" </dev/null >/dev/null 2>&1 &
+}
+
 [ "$(id -u 2>/dev/null)" = 0 ] || refuse "not running as root"
 
 # 0.5.29: Android's own logcat, first in PATH for this session and everything it starts (the watcher, the
@@ -1721,35 +1758,7 @@ if [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ]; then
         echo "PerfSDK: stopped perfsdkserver while One UI is down"
     fi
 fi
-# Suppress the host zygote, so Samsung init does not resurrect it. OneOS: and
-# the host surfaceflinger: guest_start.sh restarts the vendor composer, whose
-# rc has "onrestart restart surfaceflinger", and the revived Samsung
-# surfaceflinger then answered the guest's private SurfaceFlinger calls
-# (ColorOS's OPlusRefreshRateConfigs got a SecurityException and took
-# system_server down). init.svc.* only covers init's services, never the
-# guest's own surfaceflinger. return_to_oneui.sh kills this loop by matching
-# "ctl.stop zygote".
-# A guest_audio.flag from an earlier session must not make the loop below stop
-# Samsung's audioserver in a session that keeps it (ONEOS_GUEST_AUDIO=0).
-# One UI's dumpstate and bugreport services too (0.4.71): a guest's ctl.start reaches One UI's init,
-# whose dumpstate dumps every service, One UI's vold among them. vold's DUMP permission check waited
-# 47 s for the guest's permission service, and init rebooted the phone right after ("reboot,vold-failed",
-# 0.4.69 A15 c2da41ee: dumpstate pid 10916, "Check passed after 47063ms", shutdown 0.3 s later).
-rm -f "$STAGE/data/guest_audio.flag" "$STAGE/guest_boot_done"
-# 0.5.18 (owner, A36: Nothing OS sluggish): 9 getprop processes every 0.2 s were about 9 % of a core all session.
-# Zygote and surfaceflinger still every 0.2 s; bootanim, audioserver and the dump services every second.
-# zygote64_32 phones (11-19 report 9edcee1b, S23 Ultra on Nothing OS, 0.5.24): One UI's 32-bit zygote
-# came back during the switch and, with ro.product.cpu.abilist32 blank for the session
-# (guest_props.sh), aborted at once ("app_process: Unable to determine ABI list from property
-# ro.product.cpu.abilist32"), 9 times in 40 s. It is an updatable service: init ran
-# flags_health_check UPDATABLE_CRASHING and the return ended in "reboot,rollback_staged_install
-# (zygote_secondary)". Checked once a second while "running" only, it was missed between crashes
-# (init's state is "restarting" there). Now every 0.2 s, "restarting" too, on phones that have it.
-ZS2=0; [ -n "$(getprop init.svc.zygote_secondary)" ] && ZS2=1
-PSDK=0; [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ] && [ -n "$(getprop init.svc.perfsdkserver)" ] && PSDK=1
-# Adaptive throttle (0.5.61 + screen-off deep sleep reduction): every 0.2 s while booting and for 30 s after
-# guest_boot_done (or on any stopped hit), then 1 s screen-on / 3 s screen-off to avoid unnecessary getprop forks.
-nohup $BB sh -c "ticks=0; n=0; while true; do hit=0; case \"\$(getprop init.svc.zygote)\" in running|restarting) setprop ctl.stop zygote; hit=1 ;; esac; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary; hit=1 ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && { setprop ctl.stop surfaceflinger; hit=1; }; [ \$hit = 1 ] && ticks=0; n=\$((n + 1)); if [ \$ticks -ge 150 ] || [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; for s in dumpstate dumpstatez bugreport bugreportd; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; if [ $PSDK = 1 ]; then case \"\$(getprop init.svc.perfsdkserver)\" in running|restarting) setprop ctl.stop perfsdkserver; : > $STAGE/perfsdk_stopped ;; esac; fi; fi; if [ ! -f $STAGE/guest_boot_done ]; then ticks=0; sleep 0.2; elif [ \$ticks -lt 150 ]; then ticks=\$((ticks + 1)); sleep 0.2; else on=0; for b in /sys/class/backlight/*/brightness; do [ -r \"\$b\" ] || continue; bv=0; read -r bv < \"\$b\" 2>/dev/null; case \"\$bv\" in ''|0|*[!0-9]*) ;; *) on=1; break ;; esac; done; if [ \$on = 1 ]; then sleep 1; else sleep 3; fi; fi; done" </dev/null >/dev/null 2>&1 &
+host_ui_keep_stopped
 sleep 1
 if [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ]; then
     [ -w /sys/devices/system/cpu/cpufreq_limit/cpufreq_min_limit ] && echo -1 > /sys/devices/system/cpu/cpufreq_limit/cpufreq_min_limit 2>/dev/null || true
