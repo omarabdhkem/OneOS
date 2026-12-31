@@ -1668,6 +1668,13 @@ STAGE="$STAGE" BB="$BB" /system/bin/sh "$STAGE/fold8_coloros.sh" performance-sna
 HOST_LOW_POWER=$(timeout 3 settings get global low_power 2>/dev/null)
 echo "Before the stop: power saving ${HOST_LOW_POWER:-unknown}, cpufreq_max_limit $(cat /sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit 2>/dev/null || echo none)"
 echo "=== [4b/6] $(date +%T) Stopping the One UI framework ==="
+# host_ui_stop: stop the host's framework for the session. init is told to
+# stop zygote, zygote_secondary and surfaceflinger; the watchdogs the host's
+# system_server held are recorded before it goes; the vendor services One UI
+# leaves locked (HyPer, its power HAL, perfsdkserver) are restarted or stopped
+# so the guest does not inherit a stale lock. Host-profile contract: a host
+# that is not One UI replaces this body, not the sequence around it.
+host_ui_stop() {
 echo "Before the stop: CPU max/hw kHz: $(cpu_caps); skin: $(skin_temp)"
 pkill -f "while true; do [ \"\$(getprop init.svc.zygote)\"" 2>/dev/null || true
 pkill -f "while true; do for p in \\\$(pidof audioserver cameraserver)" 2>/dev/null || true
@@ -1758,6 +1765,10 @@ if [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ]; then
         echo "PerfSDK: stopped perfsdkserver while One UI is down"
     fi
 fi
+}
+
+echo "=== [4b/6] $(date +%T) Stopping the One UI framework ==="
+host_ui_stop
 host_ui_keep_stopped
 sleep 1
 if [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ]; then
