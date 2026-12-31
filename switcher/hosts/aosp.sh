@@ -126,6 +126,23 @@ host_rescue_guard() {
     return 0
 }
 
+# READY. The guest's userspace is unlabelled for this host's policy, so the
+# session runs permissive and the return restores enforcing. setenforce is
+# AOSP's own tool, so the write is the same; what differs per host is whether it
+# is allowed at all, and a session that proceeds under enforcing fails deep
+# inside the guest's system_server with confusing EACCES/ENOENT instead of
+# saying why. So this returns 1 when the mode did not change.
+host_selinux_permissive() {
+    setenforce 0 2>/dev/null || true
+    _mode=$(getenforce 2>/dev/null || echo unknown)
+    echo "host profile aosp: SELinux mode: $_mode"
+    if [ "$_mode" != "Permissive" ]; then
+        echo "host profile aosp: SELinux is '$_mode' after setenforce 0; the guest cannot run under enforcing"
+        return 1
+    fi
+    return 0
+}
+
 # OPEN QUESTION. The guest's touch has to be wired to the host's touch devices:
 # which device nodes exist, what the host calls them, and which display each is
 # associated with. On One UI the names are sec_touchscreen and sec_touchscreen2

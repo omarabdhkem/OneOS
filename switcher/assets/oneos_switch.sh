@@ -1318,9 +1318,17 @@ fi
 # relabels the staged /data properly, but permissive is the safety net that
 # keeps the rest of the guest boot from tripping over labels we cannot predict.
 # return_to_oneui.sh restores enforcing.
-setenforce 0 2>/dev/null || true
 echo "preflight: logs and watches done $(date +%T)"
+# host_selinux_permissive: put SELinux in permissive mode for the session and
+# report the mode that was reached. Whether a host lets root do this at all is a
+# host fact, and so is the policy the guest's unlabelled userspace would trip
+# over. Host-profile contract: a host that is not One UI replaces this body, not
+# the sequence around it.
+host_selinux_permissive() {
+setenforce 0 2>/dev/null || true
 echo "SELinux mode: $(getenforce 2>/dev/null || echo unknown)"
+}
+host_selinux_permissive
 oneos_boot_begin enter
 
 # --- IMS / SMS REGISTRATION GATE -----------------------------------------

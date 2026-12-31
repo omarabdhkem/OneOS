@@ -10,13 +10,14 @@ set of shell functions, and the session scripts call them instead of hardcoding
 one OEM's names. A host that is not One UI is a second profile, not a fork of
 `oneos_switch.sh`.
 
-**What exists today.** Eight of the functions below are extracted and called:
+**What exists today.** Nine of the functions below are extracted and called:
 `host_watchdogs_record()`, `host_ui_keep_stopped()`, `host_ui_stop()`,
 `host_rescue_guard()`, `host_panel_size()`, `host_statusbar_spec()` and
 `host_cutout_holes()`, all defined once in `oneos_switch.sh` and called from the
 step they belong to (`[1/6]`, the display preflight, `[4b/6]`), plus
 `host_ui_restore()`, which lives in `return_to_oneui.sh` and is called at its
-`[4/4]` step.
+`[4/4]` step, and `host_selinux_permissive()`, called in the preflight before the
+guest is prepared.
 
 No line numbers here on purpose. A function name is grep-able, and a line number
 in a table about a file that is still being edited is only true of the commit
@@ -26,8 +27,8 @@ function to grep for, and it is marked as of 2026-12-31.
 They are the One UI code **moved verbatim**, and they do not yet meet
 the shape in "The contract" below: they take no arguments, read the session's
 globals, and report a failure by calling `refuse` or `failsafe`, which exit. The
-conformance table lists what each still needs. **None of the eight conforms yet:**
-the count that matters is 0 of 8, and the table's last column is the distance.
+conformance table lists what each still needs. **None of the nine conforms yet:**
+the count that matters is 0 of 9, and the table's last column is the distance.
 
 **What a stranger can do today.** With a rooted, unlocked phone that is not a
 Samsung and runs Android 12 or newer, a stranger can run `probe.sh` (or OneOS
@@ -82,6 +83,7 @@ bodies are not there yet (see the conformance table).
 | `host_statusbar_spec` | `oneos_switch.sh`, called in the display preflight after the panel size | none: reads `$HLINE`, `$HDW`, `$HPW`, `$HOLES`, `$HOST_TAB_S9_FE` | no | no | return 1 when it wrote neither file, and take the panel width as an argument |
 | `host_cutout_holes` | `oneos_switch.sh`, called in the display preflight before the status bar spec | none: reads `$HLINE` and `$ONEOS_GUEST_HOLE_Y` | no | no | return 1 when it wrote no file, and take the display dump as an argument instead of reading `$HLINE` |
 | `host_ui_restore` | `return_to_oneui.sh`, called at its `[4/4]` step | none | no: 22 failure paths call `failsafe` | via `failsafe` | separate "cannot continue" (exit) from "did not fully restore" (return non-zero) |
+| `host_selinux_permissive` | `oneos_switch.sh`, called in the preflight before the guest is prepared | none | no: it echoes the mode and `|| true` swallows the failure | no | return 1 when the mode is still Enforcing, which the AOSP body already does |
 
 Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 `return_to_oneui.sh:683`) already carries the `host_` prefix and is unrelated.
@@ -101,7 +103,8 @@ Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 | `host_daemon_tables` | The binder transaction tables of the host's installd, camera and oemnetd | The tables are host data in the repository: `switcher/patches/host_installd*.txt`, `host_camera*.txt`, `host_oemnetd*.txt`. Extracting it means the profile chooses which table is staged, not that code moves |
 | `host_props_snapshot` | Save the host properties a session changes | `guest_props.sh store-on` / `snapshot-persist`. **Guest code:** moving it is a guest change |
 | `host_props_restore` | Put them back, memory-only ones included | `guest_props.sh restore-persist` / `recover`. **Guest code:** moving it is a guest change |
-| `host_selinux_labels` | Which policy types exist, and what may be relabelled | `setenforce 0` and 16 `chcon` calls, all in `oneos_switch.sh`. Host code, but spread: this one is extractable as a move, and is the next candidate |
+| `host_selinux_permissive` | Whether this host lets root go permissive, which the guest needs because its userspace is unlabelled for the host's policy | `host_selinux_permissive()`: `setenforce 0` and the mode it reports |
+| `host_selinux_labels` | Which policy types exist, and what may be relabelled | **Not one block.** One `setenforce 0`, now `host_selinux_permissive` above, and 16 `chcon` calls spread through `oneos_switch.sh`, each relabelling one staged file for one purpose (`vendor_configs_file`, `vendor_file`, `system_data_file`, `app_data_file`, `input_device`). Those labels are AOSP's, so the host fact is thin: a function would have to be a `host_relabel <path> <purpose>` the 16 sites call, which is a refactor of call sites, not a move |
 | `host_panel_size` | The panel's physical size in pixels, the one number every other display fact is checked against | `host_panel_size()`: the physical width and height out of One UI's display dump |
 | `host_statusbar_spec` | The status bar height, cutout spec and corner radius the guest's overlays are built from | `host_statusbar_spec()`: One UI's display dump and window dump, scaled to the whole panel |
 | `host_cutout_holes` | The camera hole as a pixel rect on the whole panel, and the lens inside it | `host_cutout_holes()`: One UI's cutout line, scaled to the panel |
