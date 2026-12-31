@@ -94,7 +94,8 @@ Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 | `host_panel_size` | The panel's physical size in pixels, the one number every other display fact is checked against | `host_panel_size()` (`oneos_switch.sh:964`): the physical width and height out of One UI's display dump |
 | `host_statusbar_spec` | The status bar height, cutout spec and corner radius the guest's overlays are built from | `host_statusbar_spec()` (`oneos_switch.sh:870`): One UI's display dump and window dump, scaled to the whole panel |
 | `host_cutout_holes` | The camera hole as a pixel rect on the whole panel, and the lens inside it | `host_cutout_holes()` (`oneos_switch.sh:818`): One UI's cutout line, scaled to the panel |
-| `host_display_config` | The display and input-port configuration the guest is given. Its three moves are done (panel size, status bar spec, cutout holes, above); what is left is the input-port side, `guest_start.sh:217-613` | `guest_start.sh:217-613` |
+| `host_input_ports` | Which touch devices the host has, what it calls them, and which display each is associated with | **Not in the switch.** The code is in `guest_start.sh:283-300`: it matches One UI's `sec_touchscreen` / `sec_touchscreen2` in the host's `input-port-associations.xml`, falling back to ports 147/148. Moving it is a **guest change, not a host extraction**, so it is named here and refuses in `aosp.sh` until someone takes that change on purpose |
+| `host_display_config` | The display and input-port configuration the guest is given. Its three display moves are done (panel size, status bar spec, cutout holes, above); the input-port half is `host_input_ports`, above | `guest_start.sh:217-613` |
 | `host_hal_shims` | The stubs a guest needs for the host's non-AOSP HALs | `switcher/patches/samsung_*`, the `vendor.samsung.*` handling |
 | `host_return_preconditions` | What must be true before the return may start | `return_to_oneui.sh` checks |
 

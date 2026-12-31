@@ -126,6 +126,22 @@ host_rescue_guard() {
     return 0
 }
 
+# OPEN QUESTION. The guest's touch has to be wired to the host's touch devices:
+# which device nodes exist, what the host calls them, and which display each is
+# associated with. On One UI the names are sec_touchscreen and sec_touchscreen2
+# and the associations come from the host's input-port-associations.xml, with
+# ports 147/148 as the fallback. On AOSP the names are the image's own and the
+# file is in a different place, and nobody has read it on a phone yet, so this
+# refuses rather than wiring touch to a device that is not there.
+#
+# The code that does this today is in guest_start.sh (283-300), not in the
+# switch: moving it is a guest change, not a host extraction, which is why this
+# function exists in the contract before it exists as an extraction.
+host_input_ports() {
+    host_open_question "this host's touch device names and the display each is associated with" \
+        "cat /vendor/etc/input-port-associations.xml /odm/etc/input-port-associations.xml 2>/dev/null; getevent -pl | grep -E 'add device|name:'; cat /proc/bus/input/devices"
+}
+
 # OPEN QUESTION. One UI reports its camera cutout as a rect in the size it runs
 # the panel at, with a lens box inside it. AOSP prints a cutout in dumpsys
 # display and in the display config XML, but nobody has confirmed on a phone
@@ -209,7 +225,7 @@ host_watchdogs_record() { host_watchdogs; }
 # refusal tells the tester what is missing. Delete a name here when its function
 # stops being an open question above.
 host_profile_ready() {
-    OPEN="host_ui_restore host_statusbar_spec host_cutout_holes host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims host_return_preconditions"
+    OPEN="host_ui_restore host_statusbar_spec host_cutout_holes host_input_ports host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims host_return_preconditions"
     [ -z "$OPEN" ] && return 0
     echo "host profile aosp: not ready on this phone: still an open question: $OPEN"
     echo "host profile aosp: each one prints the command that answers it; the answers come from probe.sh on the phone"
