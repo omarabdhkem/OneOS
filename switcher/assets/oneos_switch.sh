@@ -1437,8 +1437,8 @@ fi
 # Set permissive privapp permissions to avoid Signature|privileged fatal exceptions
 set_prop ro.control_privapp_permissions log
 
-# --- ONEUI PROTECTION & RESCUEPARTY DISABLE ---
-echo "=== [1/6] $(date +%T) Protecting OneUI Home Screen and Disabling RescueParty ==="
+# --- RESCUEPARTY: HELD OFF FOR THE SESSION ---
+echo "=== [1/6] $(date +%T) Holding off RescueParty ==="
 # host_rescue_guard: hold RescueParty off for the session, so a guest that
 # boot-loops cannot trip the host's own factory-reset counter. Which property
 # carries the flag, and how this host's property space is written, are host

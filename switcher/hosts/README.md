@@ -107,8 +107,15 @@ claims. `check-seam.py` compares a file at a git revision with the working copy
 and fails if any line disappeared:
 
 ```sh
-python3 switcher/hosts/check-seam.py HEAD switcher/assets/oneos_switch.sh
+python3 switcher/hosts/check-seam.py <the commit before the change> switcher/assets/oneos_switch.sh
 ```
+
+Pass the revision **before** the change being proved, not `9c8fb94` and not `HEAD`:
+the proof is per change. A deliberate one-line edit would otherwise show up as a
+removal in every later run. One change so far removes lines on purpose: the
+`[1/6]` stage label (2026-12-31), which said "Protecting OneUI Home Screen" above
+a block that only holds RescueParty off. It removes those two label lines and
+nothing else, which is why it is its own commit and not part of an extraction.
 
 Zero removed lines plus `sh -n` passing means the same lines still run, in the
 same order, at the same point in the session. It does **not** mean the change
