@@ -32,6 +32,12 @@ A profile defines these functions. Each returns 0 when it did the work and
 non-zero when the host cannot do it, and says why on stdout; the caller decides
 whether that is fatal (the preflight's `refuse`) or a warning.
 
+A profile has **two** parameters, and the functions take both: the brand (which
+file) and the era (which interface generation the host speaks). `host_probe`
+sets `HOST_SDK` and `HOST_HAL_ERA`; `ERAS.md` gives, for each era, the concrete
+interface every function must speak. Adding an Android version is a row in
+`ERAS.md`, not a rewrite.
+
 | Function | What the switch needs | Samsung (One UI) today |
 | --- | --- | --- |
 | `host_probe` | Fill the host facts the rest of the profile branches on | reads `ro.build.version.oneui`, `ro.soc.*`, `ro.product.*` |

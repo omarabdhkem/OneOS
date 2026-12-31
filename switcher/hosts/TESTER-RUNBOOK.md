@@ -20,7 +20,7 @@ answers it. Your report answers them.
 | Root | **Required.** KernelSU is what the project is tested with; Magisk and APatch are detected but untested. |
 | Bootloader | Unlocked, or root obtained without unlocking. A locked phone cannot be helped. |
 | Brand | Anything that is not Samsung: Pixel, Motorola, Nokia/HMD, Sony, Nothing, OnePlus, Xiaomi, Oppo. The closer the stock system is to AOSP, the smaller the work. |
-| The guest on your phone | A GSI of the same Android version: on Android 12 that is LineageOS 19.1 or Google's AOSP 12 build, both under a gigabyte. It carries no brand skin, so what you get is a second, lighter system, not another company's UI. |
+| The guest on your phone | A GSI of the **same Android version**: Android 12 -> Google's AOSP 12 build; 12L -> LineageOS 19.1; 13 -> LineageOS 20; 14 -> LineageOS 21; 15 -> LineageOS 22. All under 1.5 GB. `MATRIX.md` has the sizes and the empty cells. It carries no brand skin, so what you get is a second, lighter system, not another company's UI. |
 
 Do not start if the phone is your only phone and you cannot afford to lose what
 is on it. Nothing here touches your data, but a report is not worth a risk you
@@ -68,6 +68,10 @@ before writing.
 - The findings zip from the app, **or** the `.txt` from `probe.sh`.
 - One line about the phone: model, Android version, how much RAM.
 - Whether you are willing to test a build later on this phone.
+
+If you are testing a guest image, say which file you used; `MATRIX.md` lists
+the one for your Android version, and two of them (the Google AOSP build and
+LineageOS 20) need unpacking to `.img.gz` first, which the app checks by SHA.
 
 Send it in the project's Telegram group (`https://t.me/TheOneOS`, **Phone
 reports**), or to whoever gave you this runbook.
