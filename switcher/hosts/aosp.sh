@@ -108,6 +108,24 @@ host_ui_keep_stopped() {
     return 0
 }
 
+# READY. RescueParty is AOSP's own recovery: after repeated boot loops it can
+# factory-reset the phone, so the session holds it off. Its flag is
+# persist.sys.disable_rescue and its counter is sys.rescue_boot_count, both AOSP
+# properties, so plain setprop is the write; One UI's property area, which the
+# Samsung body writes through, does not exist here. Android 16+ counts the same
+# boots in crashrecovery.* and that property is only written where the host
+# already has it.
+host_rescue_guard() {
+    setprop persist.sys.disable_rescue true
+    setprop sys.rescue_boot_count 0
+    [ -n "$(getprop crashrecovery.rescue_boot_count)" ] && setprop crashrecovery.rescue_boot_count 0
+    [ "$(getprop persist.sys.disable_rescue)" = true ] || {
+        echo "host profile aosp: persist.sys.disable_rescue did not take; RescueParty can factory-reset this phone after repeated boot loops"
+        return 1
+    }
+    return 0
+}
+
 # READY. Which watchdog the host's own system_server held open, plus any node
 # the kernel lists as a software watchdog. Same discovery as One UI's, because
 # the Samsung version was already discovery-based, not a fixed path.

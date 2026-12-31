@@ -10,15 +10,16 @@ set of shell functions, and the session scripts call them instead of hardcoding
 one OEM's names. A host that is not One UI is a second profile, not a fork of
 `oneos_switch.sh`.
 
-**What exists today.** Four of the functions below are extracted and called:
-`host_watchdogs_record()` (`oneos_switch.sh:45`, called `:1742`),
-`host_ui_keep_stopped()` (`:81`, called `:1807`), `host_ui_stop()` (`:1677`,
-called `:1806`) and `host_ui_restore()` (`return_to_oneui.sh:1257`, called
+**What exists today.** Five of the functions below are extracted and called:
+`host_watchdogs_record()` (`oneos_switch.sh:45`, called `:1750`),
+`host_ui_keep_stopped()` (`:81`, called `:1815`), `host_ui_stop()` (`:1685`,
+called `:1814`), `host_rescue_guard()` (`:1447`, called `:1456`) and
+`host_ui_restore()` (`return_to_oneui.sh:1257`, called
 `:1683`). They are the One UI code **moved verbatim**, and they do not yet meet
 the shape in "The contract" below: they take no arguments, read the session's
 globals, and report a failure by calling `refuse` or `failsafe`, which exit. The
-conformance table lists what each still needs. **None of the four conforms yet:**
-the count that matters is 0 of 4, and the table's last column is the distance.
+conformance table lists what each still needs. **None of the five conforms yet:**
+the count that matters is 0 of 5, and the table's last column is the distance.
 
 **What a stranger can do today.** With a rooted, unlocked phone that is not a
 Samsung and runs Android 12 or newer, a stranger can run `probe.sh` (or OneOS
@@ -66,8 +67,9 @@ bodies are not there yet (see the conformance table).
 | Function | Where | Args | Returns status | Says why | What it still needs |
 | --- | --- | --- | --- | --- | --- |
 | `host_watchdogs_record` | `oneos_switch.sh:45`, called `:1742` | none | no, the last command's | no | return 1 when `$STAGE` cannot be written; keep a discovery miss non-fatal |
-| `host_ui_keep_stopped` | `oneos_switch.sh:81`, called `:1807` | none | no | no | report whether the keeper actually started |
-| `host_ui_stop` | `oneos_switch.sh:1677`, called `:1806` | none | no: nothing in it is checked, a failed `setprop` or `kill` is silent | no | check `init.svc.zygote` reads `stopped` and return 1 when it does not |
+| `host_ui_keep_stopped` | `oneos_switch.sh:81`, called `:1815` | none | no | no | report whether the keeper actually started |
+| `host_ui_stop` | `oneos_switch.sh:1685`, called `:1814` | none | no: nothing in it is checked, a failed `setprop` or `kill` is silent | no | check `init.svc.zygote` reads `stopped` and return 1 when it does not |
+| `host_rescue_guard` | `oneos_switch.sh:1447`, called `:1456` | none | no, the last command's | no: the check only echoes | write through a function that returns the failure, and return 1 when the flag did not take |
 | `host_ui_restore` | `return_to_oneui.sh:1257`, called `:1683` | none | no: 22 failure paths call `failsafe` | via `failsafe` | separate "cannot continue" (exit) from "did not fully restore" (return non-zero) |
 
 Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
@@ -76,7 +78,8 @@ Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 | Function | What the switch needs | Samsung (One UI) today |
 | --- | --- | --- |
 | `host_probe` | Fill the host facts the rest of the profile branches on | reads `ro.build.version.oneui`, `ro.soc.*`, `ro.product.*` |
-| `host_ui_stop` | Stop the host's UI so its system_server and zygote stop answering | `host_ui_stop()` (`oneos_switch.sh:1677`): `ctl.stop zygote`, `zygote_secondary`, `surfaceflinger` |
+| `host_rescue_guard` | Which property holds RescueParty's disable flag, and how this host's property space is written at all | `host_rescue_guard()` (`oneos_switch.sh:1447`): `set_prop persist.sys.disable_rescue`, `sys.rescue_boot_count`, `crashrecovery.rescue_boot_count`, through One UI's property area |
+| `host_ui_stop` | Stop the host's UI so its system_server and zygote stop answering | `host_ui_stop()` (`oneos_switch.sh:1685`): `ctl.stop zygote`, `zygote_secondary`, `surfaceflinger` |
 | `host_ui_keep_stopped` | Keep them stopped if the host restarts them | `host_ui_keep_stopped()` (`oneos_switch.sh:81`), the keeper loop |
 | `host_ui_restore` | Put the host back exactly as it was | `return_to_oneui.sh` |
 | `host_watchdogs` | Find and keep fed whatever watchdog the host's system_server held | `host_watchdogs_record()` (`oneos_switch.sh:45`) + the feeder (`guest_prepare.sh:181`) |

@@ -1439,6 +1439,12 @@ set_prop ro.control_privapp_permissions log
 
 # --- ONEUI PROTECTION & RESCUEPARTY DISABLE ---
 echo "=== [1/6] $(date +%T) Protecting OneUI Home Screen and Disabling RescueParty ==="
+# host_rescue_guard: hold RescueParty off for the session, so a guest that
+# boot-loops cannot trip the host's own factory-reset counter. Which property
+# carries the flag, and how this host's property space is written, are host
+# facts. Host-profile contract: a host that is not One UI replaces this body,
+# not the sequence around it.
+host_rescue_guard() {
 set_prop persist.sys.disable_rescue true
 set_prop sys.rescue_boot_count 0
 # Android 16+ counts boots for its boot-loop check in crashrecovery.* (0.4.47): the guest's
@@ -1446,6 +1452,8 @@ set_prop sys.rescue_boot_count 0
 set_prop crashrecovery.rescue_boot_count 0
 [ "$(getprop persist.sys.disable_rescue)" = true ] ||
     echo "!!! persist.sys.disable_rescue did not take (property space: $(pa_free "$PA_FILE") bytes left); guest_start.sh will not start the guest"
+}
+host_rescue_guard
 # OneOS: no snapshot of One UI Home's databases any more. OneLineage copied
 # them to /data/local/tmp/lineage_backups here and back over the live ones on
 # the way back: the only intended write into One UI's app data, never emptied.
