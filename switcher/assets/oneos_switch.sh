@@ -32,6 +32,47 @@ root_only() {
     esac
     return 1
 }
+# --- HOST PROFILE (seam) -------------------------------------------------
+# Everything below that is a fact about the phone OneOS runs on, not about the
+# guest, lives in a host_* function. The Samsung implementation is what this
+# file has always done, moved here unchanged. A host that is not One UI
+# replaces these functions from switcher/hosts/ instead of editing this file;
+# switcher/hosts/README.md is the contract.
+
+# host_watchdogs_record: the watchdog nodes the host's own system_server holds
+# open, plus the ones Samsung's ueventd gives to the system group. Writes
+# $STAGE/host_softdog_nodes, and removes it when nothing was found.
+host_watchdogs_record() {
+rm -f "$STAGE/host_softdog_nodes"
+for p in $(pidof system_server); do
+    for fd in /proc/$p/fd/*; do
+        t=$(readlink "$fd" 2>/dev/null)
+        case "$t" in /dev/watchdog*|/dev/softdog*) echo "$t" ;; esac
+    done
+done 2>/dev/null | sort -u > "$STAGE/host_softdog_nodes"
+# Not every phone's system_server holds it open at this moment: the Galaxy A17 5G
+# (Exynos 1330, 0.4.64 78f6e716) recorded nothing and panicked "Software Watchdog
+# Timer expired 100s" about 100 s into the session, with persist.vendor.softdog=off
+# set; its nodes were /dev/watchdog 0:0 (busy, init's watchdogd), /dev/watchdog0
+# 0:0 and /dev/watchdog1 0:1000. Samsung's ueventd gives its software watchdog to
+# the system group for system_server; the kernel's hardware watchdog stays root's.
+# So a watchdog node of group system (1000) is taken as the softdog too (0.4.66).
+# Only a node beside /dev/watchdog and /dev/softdog: those two get their own "V"
+# below and the feeder's every 2 s. The S23 and S25 series (Snapdragon) have
+# /dev/watchdog 0:1000 itself; listing it made the 0.4.66/0.4.67 feeder exit
+# after its first kick (its node loop left the counter n=/dev/watchdog), and
+# ColorOS panicked "Software Watchdog Timer expired 100s" minutes later (0.4.67
+# S9360 e92bad4f, S931B 96af0d7b, S938B a0b8383f). There nothing is recorded
+# here again, as in 0.4.65.
+for n in /dev/watchdog* /dev/softdog*; do
+    case "$n" in /dev/watchdog|/dev/softdog) continue ;; esac
+    [ -c "$n" ] || continue
+    [ "$(stat -c %g "$n" 2>/dev/null)" = 1000 ] && echo "$n"
+done 2>/dev/null >> "$STAGE/host_softdog_nodes"
+sort -u -o "$STAGE/host_softdog_nodes" "$STAGE/host_softdog_nodes" 2>/dev/null
+[ -s "$STAGE/host_softdog_nodes" ] || rm -f "$STAGE/host_softdog_nodes"
+}
+
 [ "$(id -u 2>/dev/null)" = 0 ] || refuse "not running as root"
 
 # 0.5.29: Android's own logcat, first in PATH for this session and everything it starts (the watcher, the
@@ -1654,34 +1695,7 @@ setprop ctl.stop zygote
 # panicked "Software Watchdog Timer expired 100s" with persist.vendor.softdog=off
 # set). Recorded from its open files before it stops; closed with "V" below and
 # kicked by the feeder (guest_prepare.sh) for the session.
-rm -f "$STAGE/host_softdog_nodes"
-for p in $(pidof system_server); do
-    for fd in /proc/$p/fd/*; do
-        t=$(readlink "$fd" 2>/dev/null)
-        case "$t" in /dev/watchdog*|/dev/softdog*) echo "$t" ;; esac
-    done
-done 2>/dev/null | sort -u > "$STAGE/host_softdog_nodes"
-# Not every phone's system_server holds it open at this moment: the Galaxy A17 5G
-# (Exynos 1330, 0.4.64 78f6e716) recorded nothing and panicked "Software Watchdog
-# Timer expired 100s" about 100 s into the session, with persist.vendor.softdog=off
-# set; its nodes were /dev/watchdog 0:0 (busy, init's watchdogd), /dev/watchdog0
-# 0:0 and /dev/watchdog1 0:1000. Samsung's ueventd gives its software watchdog to
-# the system group for system_server; the kernel's hardware watchdog stays root's.
-# So a watchdog node of group system (1000) is taken as the softdog too (0.4.66).
-# Only a node beside /dev/watchdog and /dev/softdog: those two get their own "V"
-# below and the feeder's every 2 s. The S23 and S25 series (Snapdragon) have
-# /dev/watchdog 0:1000 itself; listing it made the 0.4.66/0.4.67 feeder exit
-# after its first kick (its node loop left the counter n=/dev/watchdog), and
-# ColorOS panicked "Software Watchdog Timer expired 100s" minutes later (0.4.67
-# S9360 e92bad4f, S931B 96af0d7b, S938B a0b8383f). There nothing is recorded
-# here again, as in 0.4.65.
-for n in /dev/watchdog* /dev/softdog*; do
-    case "$n" in /dev/watchdog|/dev/softdog) continue ;; esac
-    [ -c "$n" ] || continue
-    [ "$(stat -c %g "$n" 2>/dev/null)" = 1000 ] && echo "$n"
-done 2>/dev/null >> "$STAGE/host_softdog_nodes"
-sort -u -o "$STAGE/host_softdog_nodes" "$STAGE/host_softdog_nodes" 2>/dev/null
-[ -s "$STAGE/host_softdog_nodes" ] || rm -f "$STAGE/host_softdog_nodes"
+host_watchdogs_record
 [ -n "$SF_FROZEN" ] || kill -9 $(pidof surfaceflinger) 2>/dev/null || true
 kill -9 $(pidof bootanimation) 2>/dev/null || true
 kill -9 $(pidof app_process64) 2>/dev/null || true

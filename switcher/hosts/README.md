@@ -1,0 +1,70 @@
+# Host profiles
+
+The switch runs on a phone that already has an Android system on it. Everything
+it needs **from that system** is a host fact: which init services to stop, which
+watchdog to keep fed, which vendor HALs exist, which properties hold the
+version, which binder transaction codes the host's daemons answer on.
+
+Those facts live in a host profile. This directory is the seam: a profile is a
+set of shell functions, and the session scripts call them instead of hardcoding
+one OEM's names. A host that is not One UI is a second profile, not a fork of
+`oneos_switch.sh`.
+
+**Nothing here is wired yet.** The functions documented below are the contract;
+`host_watchdogs_record()` is the first one actually extracted, and it still
+lives in `switcher/assets/oneos_switch.sh` because a new file has to be staged
+by the app's file list before a session can read it (see "Staging" below).
+
+## The contract
+
+A profile defines these functions. Each returns 0 when it did the work and
+non-zero when the host cannot do it, and says why on stdout; the caller decides
+whether that is fatal (the preflight's `refuse`) or a warning.
+
+| Function | What the switch needs | Samsung (One UI) today |
+| --- | --- | --- |
+| `host_probe` | Fill the host facts the rest of the profile branches on | reads `ro.build.version.oneui`, `ro.soc.*`, `ro.product.*` |
+| `host_ui_stop` | Stop the host's UI so its system_server and zygote stop answering | `setprop ctl.stop zygote`, `zygote_secondary`, `surfaceflinger` (`oneos_switch.sh:1628`) |
+| `host_ui_keep_stopped` | Keep them stopped if the host restarts them | the keeper loop (`oneos_switch.sh:1738`) |
+| `host_ui_restore` | Put the host back exactly as it was | `return_to_oneui.sh` |
+| `host_watchdogs` | Find and keep fed whatever watchdog the host's system_server held | `host_watchdogs_record` (`oneos_switch.sh`, seam) + the feeder (`guest_prepare.sh:181`) |
+| `host_vendor_overlay` | Which vendor paths the guest is given, and with what overlay | `/odm` bind and its overlays (`guest_prepare.sh:554`) |
+| `host_daemon_tables` | The binder transaction tables of the host's installd, camera and oemnetd | `switcher/patches/host_installd*.txt`, `host_camera*.txt`, `host_oemnetd*.txt` |
+| `host_props_snapshot` | Save the host properties a session changes | `guest_props.sh` |
+| `host_props_restore` | Put them back, memory-only ones included | `guest_props.sh recover` |
+| `host_selinux_labels` | Which policy types exist, and what may be relabelled | `setenforce 0`, the `chcon` calls |
+| `host_display_config` | The display and input-port configuration the guest is given | `guest_start.sh:217-613` |
+| `host_hal_shims` | The stubs a guest needs for the host's non-AOSP HALs | `switcher/patches/samsung_*`, the `vendor.samsung.*` handling |
+| `host_return_preconditions` | What must be true before the return may start | `return_to_oneui.sh` checks |
+
+## What a profile may not do
+
+- Change the order of the session's steps. A profile replaces host facts, not
+  the sequence; the guest does not care which OEM it is running on.
+- Change behaviour on One UI. The Samsung profile is the code that already
+  exists, moved, and the proof is `check-seam.py` below.
+
+## Proving an extraction without a phone
+
+The switch cannot be run here: it needs a rooted phone and it stops the phone's
+own UI. So an extraction is proved **structurally**, and that is all this proof
+claims. `check-seam.py` compares a file at a git revision with the working copy
+and fails if any line disappeared:
+
+```sh
+python3 switcher/hosts/check-seam.py HEAD switcher/assets/oneos_switch.sh
+```
+
+Zero removed lines plus `sh -n` passing means the same lines still run, in the
+same order, at the same point in the session. It does **not** mean the change
+was verified on hardware; that is a separate step and it needs a device.
+
+## Staging
+
+The session scripts are shipped inside the app and written into the stage by
+`oneos_root.sh` (`receive`), and the app checks every staged file against
+`switcher/patches/*.guards.txt` and `PackageSets.kt`. A new file in
+`switcher/assets/` therefore needs the app's file list, the guard list and the
+root script's verb list updated in the same change, or a session on a phone
+will not find it. Until that lands, extracted functions stay in the file they
+came from.
