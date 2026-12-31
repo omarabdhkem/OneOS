@@ -76,7 +76,18 @@ host_ui_stop() {
     [ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary
     setprop ctl.stop surfaceflinger
     setprop ctl.stop bootanim
-    return 0
+    # A stop that did not happen is a refusal, not a warning: the guest would
+    # start next to a live framework, which is the one state the switch must
+    # never enter. init reports the state a moment after the call.
+    i=0
+    while [ $i -lt 50 ]; do
+        st=$(getprop init.svc.zygote)
+        [ "$st" = stopped ] && return 0
+        sleep 0.2
+        i=$((i + 1))
+    done
+    echo "host profile aosp: zygote is '$(getprop init.svc.zygote)' after ctl.stop; refusing"
+    return 1
 }
 
 # READY. init restarts what it is told to stop, and a vendor composer's .rc can
@@ -93,6 +104,7 @@ host_ui_keep_stopped() {
 # the kernel lists as a software watchdog. Same discovery as One UI's, because
 # the Samsung version was already discovery-based, not a fixed path.
 host_watchdogs() {
+    [ -d "$STAGE" ] || { echo "host profile aosp: stage $STAGE does not exist"; return 1; }
     rm -f "$STAGE/host_softdog_nodes"
     for p in $(pidof system_server); do
         for fd in /proc/$p/fd/*; do
