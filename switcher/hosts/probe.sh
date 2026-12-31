@@ -97,6 +97,10 @@ run installd.jars 120 'pid=$(pidof system_server); [ -n "$pid" ] || exit 1; cp=$
 head2 "4. displays"
 run display.sf 20 'dumpsys SurfaceFlinger --display-id'
 run display.dm 20 'dumpsys display | grep -E "DisplayDeviceInfo|uniqueId|port" | grep -v -E "type (WIFI|VIRTUAL)|(wifi|virtual):"'
+# host_statusbar_spec: the status bar frame and One UI's cutoutSpec are in the
+# window dump, not the display dump; without them the guest's status bar
+# overlays cannot be placed.
+run display.sb 15 'dumpsys window 2>/dev/null | grep -m5 -E "type=statusBars frame=|cutoutSpec="; dumpsys display 2>/dev/null | grep -m3 -i cutout'
 run display.ls 10 'for d in /vendor/etc/displayconfig /vendor/etc/devicestate /odm/etc/displayconfig /odm/etc/devicestate; do [ -d "$d" ] || continue; printf "== %s\n" "$d"; ls -l "$d"; done'
 run display.xml 20 'for f in /vendor/etc/displayconfig/*.xml /vendor/etc/devicestate/*.xml /odm/etc/displayconfig/*.xml /odm/etc/devicestate/*.xml; do [ -f "$f" ] || continue; printf "\n== %s\n" "$f"; cat "$f"; done'
 
