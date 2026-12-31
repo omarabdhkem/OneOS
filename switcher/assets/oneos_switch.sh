@@ -956,12 +956,20 @@ cut_after "$MLINE" 'physicalDisplayWidth=' ' '; MPW=$R
 # A panel without a cutout: One UI runs it at the size it reports.
 [ -n "$MDW" ] || MDW=$MW
 [ -n "$MPW" ] || MPW=$MW
+# host_panel_size: which line of a host's display dump carries the panel's
+# physical size is a host fact, and so is the format of that line. This reads
+# the height that goes with MPW (the physical width, read above from the same
+# display line) and writes the pair. Host-profile contract: a host that is not
+# One UI replaces this body, not the sequence around it.
+host_panel_size() {
 # The main panel's full size in pixels, for guest_prepare.sh (the stable display
 # size of an image made for another panel, 0.4.81).
 MPH=$(printf '%s\n' "$MLINE" | sed -n 's/.*physicalDisplayWidth=[0-9]* physicalDisplayHeight=\([0-9]*\) .*/\1/p')
 [ -n "$MPH" ] || MPH=$(printf '%s\n' "$MLINE" | sed -n 's/.*uniqueId="local:[0-9]*", [0-9]* x \([0-9]*\), .*/\1/p')
 rm -f "$STAGE/host_panel_size"
 case "$MPW:$MPH" in *[!0-9:]*|:*|*:) ;; *) [ "$MPW" -ge 320 ] && [ "$MPH" -ge 320 ] && echo "$MPW $MPH" > "$STAGE/host_panel_size" ;; esac
+}
+host_panel_size
 B0=$(grep -m1 'mBaseDisplayInfo=DisplayInfo{' "$STAGE/display_host.txt")
 cut_after "$B0" ' mode ' ','; MODE0=$R
 # The active mode's own entry, then its width: One UI 9 prints

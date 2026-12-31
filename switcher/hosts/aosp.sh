@@ -126,6 +126,28 @@ host_rescue_guard() {
     return 0
 }
 
+# READY. The panel's physical size in pixels, which guest_prepare.sh uses as the
+# stable display size for an image built for another panel. AOSP's wm prints it
+# as "Physical size: 1080x2340"; One UI's comes out of the display dump instead,
+# which is why this is a host fact. MPW, the caller's physical width, is not
+# read here: on this host the same command gives both numbers, so the body does
+# not depend on the caller having parsed anything.
+host_panel_size() {
+    rm -f "$STAGE/host_panel_size"
+    _wm=$(wm size 2>/dev/null | sed -n 's/^Physical size: \([0-9][0-9]*\)x\([0-9][0-9]*\)$/\1 \2/p' | head -n 1)
+    set -- $_wm
+    if [ $# -ne 2 ]; then
+        echo "host profile aosp: wm size gave no physical size ('$(wm size 2>/dev/null | head -n 1)'); not writing one"
+        return 1
+    fi
+    if [ "$1" -lt 320 ] || [ "$2" -lt 320 ]; then
+        echo "host profile aosp: wm size says $1x$2, below the 320x320 floor; not writing one"
+        return 1
+    fi
+    echo "$1 $2" > "$STAGE/host_panel_size"
+    return 0
+}
+
 # READY. Which watchdog the host's own system_server held open, plus any node
 # the kernel lists as a software watchdog. Same discovery as One UI's, because
 # the Samsung version was already discovery-based, not a fixed path.

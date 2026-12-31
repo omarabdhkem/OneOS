@@ -8,7 +8,7 @@ written from a phone somebody could hold.
 **Nothing in this phase switches your phone.** Everything below only reads. The
 host profile now loads: `aosp.sh` is staged with the app and sourced by the
 switch. It stops itself before the first change: `host_profile_ready` returns
-non-zero while nine of its fourteen functions are open questions, so the switch
+non-zero while nine of its fifteen functions are open questions, so the switch
 refuses the session in the preflight and prints the list. If you see
 `Host profile: aosp, <brand> <model>, SDK 31` followed by `PREFLIGHT REFUSED`
 and a list of `host_*` names, that is the expected result today: the profile
