@@ -159,6 +159,36 @@ host_input_ports() {
         "cat /vendor/etc/input-port-associations.xml /odm/etc/input-port-associations.xml 2>/dev/null; getevent -pl | grep -E 'add device|name:'; cat /proc/bus/input/devices"
 }
 
+# READY. What has to be true before the in-place return may start. The checks are
+# the same on this host as on One UI because the tools are: busybox from the root
+# manager, a resetprop to put persist.* back, the baseline the switch took on
+# this very boot, and the host's own vold among the recorded service pids. What
+# is host-specific is where the root manager keeps resetprop: the list below is
+# the Magisk, KernelSU and APatch paths, and a host whose manager puts it
+# somewhere else adds that path here and nowhere else.
+#
+# It sets MODE (the decision) rather than returning it, which is why it is not
+# conforming yet; the caller reads MODE after it.
+host_return_preconditions() {
+    RP=""
+    for c in /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop /data/adb/magisk/resetprop /debug_ramdisk/resetprop /sbin/resetprop; do
+        [ -x "$c" ] && { RP=$c; break; }
+    done
+    why=""
+    case "$(getprop oneos.guest.powerctl)" in shutdown*) why="the guest asked to shut down" ;; esac
+    [ -n "$BB" ] || why="no busybox"
+    [ -n "$RP" ] || why="no resetprop"
+    [ -s "$BASE/apex" ] && [ -s "$BASE/props" ] && [ -s "$BASE/svcpid" ] || why="no baseline from the switch"
+    [ "$(cat "$BASE/boot_id" 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" ] || why="the baseline is from another boot"
+    grep -q '^vold [0-9]' "$BASE/svcpid" 2>/dev/null || why="this host's vold was not found at the switch"
+    grep -q " $STAGE_ROOT/" /proc/mounts && why="stage mounts left"
+    if [ -n "$why" ]; then
+        echo "host profile aosp: in place not possible ($why): rebooting instead"
+        MODE=reboot
+    fi
+    return 0
+}
+
 # OPEN QUESTION. One UI reports its camera cutout as a rect in the size it runs
 # the panel at, with a lens box inside it. AOSP prints a cutout in dumpsys
 # display and in the display config XML, but nobody has confirmed on a phone
@@ -242,7 +272,7 @@ host_watchdogs_record() { host_watchdogs; }
 # refusal tells the tester what is missing. Delete a name here when its function
 # stops being an open question above.
 host_profile_ready() {
-    OPEN="host_ui_restore host_statusbar_spec host_cutout_holes host_input_ports host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims host_return_preconditions"
+    OPEN="host_ui_restore host_statusbar_spec host_cutout_holes host_input_ports host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims"
     [ -z "$OPEN" ] && return 0
     echo "host profile aosp: not ready on this phone: still an open question: $OPEN"
     echo "host profile aosp: each one prints the command that answers it; the answers come from probe.sh on the phone"

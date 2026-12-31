@@ -27,6 +27,21 @@ S=/data/local/tmp/oneos
 # the persist snapshot).
 BASE=$S/inplace_base
 
+# Host profile: the same file oneos_switch.sh loads, sourced here for the return
+# body (switcher/hosts/README.md). A session on a phone that is not One UI
+# refuses in the switch's preflight, so this only matters for a session started
+# by a build that did not check; it keeps the return from running One UI's
+# restore on another system, which would restart services that are not there.
+if [ -z "$(getprop ro.build.version.oneui 2>/dev/null)" ]; then
+    [ -f "$S/aosp.sh" ] && . "$S/aosp.sh"
+    type host_ui_restore >/dev/null 2>&1 || {
+        echo "PREFLIGHT REFUSED: this phone is not One UI and has no host_ui_restore (host profile $(host_profile_name 2>/dev/null))"
+        echo "Nothing was changed by the return; reboot to boot the phone's own system again."
+        exit 2
+    }
+fi
+
+
 # One UI's block-backed /apex mounts ("maj:min mount point"), from init's table:
 # the modules' own mount points, /apex/<module> and /apex/<module>@<version>. A
 # file a root tool binds deeper inside a module is not One UI's APEX: LSPosed
@@ -745,6 +760,13 @@ v=$(cat $S/host_input_booster 2>/dev/null)
 case "$v" in 0|1) echo "$v" > /sys/class/input_booster/enable_event 2>/dev/null && echo "Touch booster: back to One UI's $v" ;; esac
 rm -f $S/host_input_booster
 if [ "$MODE" = inplace ]; then
+    # host_return_preconditions: what has to be true before the in-place return
+    # may start, and the decision it forces. Which root tools a host provides
+    # (busybox, resetprop), which of its services the baseline had to record, and
+    # whether the baseline is from this very boot are host facts. Host-profile
+    # contract: a host that is not One UI replaces this body, not the sequence
+    # around it. It sets MODE, which is the decision, rather than returning it.
+    host_return_preconditions() {
     RP=""
     for c in /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop /debug_ramdisk/resetprop /sbin/resetprop; do
         [ -x "$c" ] && { RP=$c; break; }
@@ -761,6 +783,8 @@ if [ "$MODE" = inplace ]; then
         echo "In place not possible ($why): rebooting instead."
         MODE=reboot
     fi
+    }
+    host_return_preconditions
 fi
 
 if [ -f /data/local/tmp/oneos/data/oneos_root/enabled ]; then
@@ -1664,20 +1688,6 @@ echo oneos_return > /sys/power/wake_unlock 2>/dev/null
 say "One UI restored in place ($(getenforce))."
 
 }
-
-# Host profile: the same file oneos_switch.sh loads, sourced here for the return
-# body (switcher/hosts/README.md). A session on a phone that is not One UI
-# refuses in the switch's preflight, so this only matters for a session started
-# by a build that did not check; it keeps the return from running One UI's
-# restore on another system, which would restart services that are not there.
-if [ -z "$(getprop ro.build.version.oneui 2>/dev/null)" ]; then
-    [ -f "$S/aosp.sh" ] && . "$S/aosp.sh"
-    type host_ui_restore >/dev/null 2>&1 || {
-        echo "PREFLIGHT REFUSED: this phone is not One UI and has no host_ui_restore (host profile $(host_profile_name 2>/dev/null))"
-        echo "Nothing was changed by the return; reboot to boot the phone's own system again."
-        exit 2
-    }
-fi
 
 echo "=== [4/4] $(date +%T) Starting One UI in place ==="
 host_ui_restore

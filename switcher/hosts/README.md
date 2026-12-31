@@ -10,14 +10,15 @@ set of shell functions, and the session scripts call them instead of hardcoding
 one OEM's names. A host that is not One UI is a second profile, not a fork of
 `oneos_switch.sh`.
 
-**What exists today.** Nine of the functions below are extracted and called:
+**What exists today.** Ten of the functions below are extracted and called:
 `host_watchdogs_record()`, `host_ui_keep_stopped()`, `host_ui_stop()`,
 `host_rescue_guard()`, `host_panel_size()`, `host_statusbar_spec()` and
 `host_cutout_holes()`, all defined once in `oneos_switch.sh` and called from the
 step they belong to (`[1/6]`, the display preflight, `[4b/6]`), plus
 `host_ui_restore()`, which lives in `return_to_oneui.sh` and is called at its
-`[4/4]` step, and `host_selinux_permissive()`, called in the preflight before the
-guest is prepared.
+`[4/4]` step, `host_selinux_permissive()`, called in the preflight before the
+guest is prepared, and `host_return_preconditions()`, called by the return before
+it decides between in place and a reboot.
 
 No line numbers here on purpose. A function name is grep-able, and a line number
 in a table about a file that is still being edited is only true of the commit
@@ -27,8 +28,8 @@ function to grep for, and it is marked as of 2026-12-31.
 They are the One UI code **moved verbatim**, and they do not yet meet
 the shape in "The contract" below: they take no arguments, read the session's
 globals, and report a failure by calling `refuse` or `failsafe`, which exit. The
-conformance table lists what each still needs. **None of the nine conforms yet:**
-the count that matters is 0 of 9, and the table's last column is the distance.
+conformance table lists what each still needs. **None of the ten conforms yet:**
+the count that matters is 0 of 10, and the table's last column is the distance.
 
 **What a stranger can do today.** With a rooted, unlocked phone that is not a
 Samsung and runs Android 12 or newer, a stranger can run `probe.sh` (or OneOS
@@ -84,6 +85,7 @@ bodies are not there yet (see the conformance table).
 | `host_cutout_holes` | `oneos_switch.sh`, called in the display preflight before the status bar spec | none: reads `$HLINE` and `$ONEOS_GUEST_HOLE_Y` | no | no | return 1 when it wrote no file, and take the display dump as an argument instead of reading `$HLINE` |
 | `host_ui_restore` | `return_to_oneui.sh`, called at its `[4/4]` step | none | no: 22 failure paths call `failsafe` | via `failsafe` | separate "cannot continue" (exit) from "did not fully restore" (return non-zero) |
 | `host_selinux_permissive` | `oneos_switch.sh`, called in the preflight before the guest is prepared | none | no: it echoes the mode and `|| true` swallows the failure | no | return 1 when the mode is still Enforcing, which the AOSP body already does |
+| `host_return_preconditions` | `return_to_oneui.sh`, called before it decides between in place and a reboot | none: reads `$BB`, `$BASE`, `$STAGE_ROOT` | no: it sets `MODE` instead | no | return the decision instead of writing `MODE`, and take the baseline as an argument |
 
 Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 `return_to_oneui.sh:683`) already carries the `host_` prefix and is unrelated.
@@ -111,7 +113,7 @@ Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 | `host_input_ports` | Which touch devices the host has, what it calls them, and which display each is associated with | **Not in the switch.** The code is in `guest_start.sh` at the port-association read (as of 2026-12-31: `:500-507`): it matches One UI's `sec_touchscreen` / `sec_touchscreen2` in the host's `input-port-associations.xml`, falling back to ports 147/148. Moving it is a **guest change, not a host extraction**, so it is named here and refuses in `aosp.sh` until someone takes that change on purpose |
 | `host_display_config` | The display and input-port configuration the guest is given. Its three display moves are done (panel size, status bar spec, cutout holes, above); the input-port half is `host_input_ports`, above | `guest_start.sh`'s display section (as of 2026-12-31: `:217-613`) |
 | `host_hal_shims` | The stubs a guest needs for the host's non-AOSP HALs | No single place: `vendor.samsung.*` appears 16 times in `guest_prepare.sh`, 15 in `oneos_switch.sh` and once in `guest_start.sh`. The guest-side patchers are `switcher/patches/samsung_highspeed_surfaces.py` (raises AOSP's two-output limit on Camera's slow-motion session to the three outputs One UI allows, which AOSP's `checkConstrainedHighSpeedSurfaces` refuses), `samsung_backlight_curve.py` (asks ColorOS's own table for the nits of a brightness level and sends the float One UI uses for those nits, instead of Samsung's composer mapping the float linearly onto its panel range) and `samsung_no_knoxguard30.py` (takes the factory-build branch so KnoxGuard 3.0 never starts, because in a guest it cannot reach the phone's KnoxGuard TA, reads that as a fault and locks the screen). **Guest code:** moving it is a guest change |
-| `host_return_preconditions` | What must be true before the return may start | The checks in `return_to_oneui.sh` (the `return_inplace.done` marker and what precedes it). Host code |
+| `host_return_preconditions` | What must be true before the in-place return may start: the root tools, the baseline of this boot, the host's vold, no stage mounts | `host_return_preconditions()` in `return_to_oneui.sh`: busybox and resetprop, `$BASE/apex`, `$BASE/props`, `$BASE/svcpid`, the boot id, and `grep '^vold '` in the recorded pids |
 
 ## What a profile may not do
 
