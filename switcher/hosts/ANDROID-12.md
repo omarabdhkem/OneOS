@@ -40,7 +40,7 @@ work as on 13+.
 | `host_ui_restore` | Same |
 | `host_watchdogs` | Same discovery; an AOSP 12 host usually has `/dev/watchdog` held by init's `watchdogd`, and a vendor software watchdog if the OEM added one |
 | `host_vendor_overlay` | `/odm` exists (Treble); the overlay list is shorter because fewer AIDL HALs need one |
-| `host_daemon_tables` | Same generator on the host's own `framework.jar`; installd and the camera service are AIDL on 12 too, so the method holds and only the numbers differ |
+| `host_daemon_tables` | Same generator on the host's own `framework.jar`. `IInstalld` and `ICameraService` are reported to be AIDL already on 12, so the method should hold and only the numbers differ; the probe's `installd` entry confirms it on a given host, and nothing here has checked a real Android 12 device |
 | `host_props_snapshot` / `host_props_restore` | Same |
 | `host_selinux_labels` | Same |
 | `host_display_config` | Same files (`display_layout_configuration.xml`, `input-port-associations.xml`); the composer behind them is HIDL 2.4 |
@@ -49,8 +49,9 @@ work as on 13+.
 
 What has no Android 12 equivalent is not a host function: it is the guest's own
 interface. A guest built for Android 13+ cannot run on an Android 12 host, and a
-guest built for Android 12 uses composer 2.4 and audio 7.x, which every Android
-12 host has.
+guest built for Android 12 uses composer 2.4 and audio 7.x, which an Android 12
+host is required to have under Treble (VNDK), and the probe's `hal.services`
+entry shows what a given host actually registers.
 
 ## Guest images that already exist for Android 12
 

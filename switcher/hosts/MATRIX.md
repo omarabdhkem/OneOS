@@ -29,7 +29,7 @@ do not.
 | 33 | 13 | LineageOS 20.0 arm64 `vN` (light) | **854.8 MB** | yes, lightest of all | `.xz` |
 | 34 | 14 | LineageOS 21.0 arm64 `vN` (light, pre-QPR2) | 1.4 GB | yes | `.gz` |
 | 35 | 15 | LineageOS 22.2 arm64 `vN` (light) | 1.1 GB | yes | `.gz` |
-| 36 | 16 | **empty**: no LineageOS 23 GSI exists (Andy Yan's newest light folder is 22); this repo's sdk-36 images are OEM skins (Pixel 11 Fold 3.29 GB, HyperOS 4.67 GB, ColorOS 7.1 GB) | — | no | — |
+| 36 | 16 | **empty**: no LineageOS 23 GSI from Andy Yan, the builder this table tracks (his newest light folder is 22); this repo's sdk-36 images are OEM skins (Pixel 11 Fold 3.29 GB, HyperOS 4.67 GB, ColorOS 7.1 GB) | — | no | — |
 | 37 | 17 | Google's cinnamonbun GSI (flash.android.com, no direct file) and this repo's sdk-37 OEM skins (3.3-10.1 GB) | — | no | — |
 
 Sizes are as listed by the sources on 2026-12-31: Andy Yan's SourceForge folders
@@ -80,5 +80,5 @@ this before they start, not after.
 | 33 | Does the `.xz` → `.gz` repack keep a SHA the app can pin? | `xz -dc image.xz \| gzip -c > image.img.gz; sha256sum image.img.gz` |
 | 34 | Does the host have `artd`, and does the guest talk to it? | `service list \| grep artd; getprop init.svc.artd` |
 | 35 | Same as 34, plus: does `zygote_next` exist on this host? | `getprop init.svc.zygote_next` |
-| 36, 37 | No light guest exists: nothing to test until one is built | — |
+| 36, 37 | No light guest is listed here yet: nothing to test until one is built | — |
 | every brand | Which `vendor.*` namespaces does the host register? | `service list \| sed -n -E 's/^[0-9]+[[:space:]]+([^:]+):.*/\\1/p' \| grep -v '^android\\.'` |

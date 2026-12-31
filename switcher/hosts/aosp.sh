@@ -15,8 +15,10 @@
 #     of the host's daemons and vendor HALs, which stay up.
 #   - 15 GB free on /data: the image is 1-3 GB and the guest's own /data grows.
 #
-# STATUS: the four functions marked READY read the host and need no device to
-# be written correctly. Every other function is an OPEN QUESTION: it prints the
+# STATUS: the four functions marked READY are written without a device: two read
+# the host (host_probe, host_watchdogs) and two act on it (host_ui_stop,
+# host_ui_keep_stopped). None of them has run on a phone. Every other function
+# is an OPEN QUESTION: it prints the
 # exact command that answers it and returns non-zero, so a session stops in the
 # preflight instead of half-switching a phone on a guess.
 #
