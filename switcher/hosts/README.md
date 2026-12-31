@@ -10,16 +10,16 @@ set of shell functions, and the session scripts call them instead of hardcoding
 one OEM's names. A host that is not One UI is a second profile, not a fork of
 `oneos_switch.sh`.
 
-**What exists today.** Seven of the functions below are extracted and called:
+**What exists today.** Eight of the functions below are extracted and called:
 `host_watchdogs_record()` (`oneos_switch.sh:45`, called `:1750`),
 `host_ui_keep_stopped()` (`:81`, called `:1815`), `host_ui_stop()` (`:1685`,
 called `:1814`), `host_rescue_guard()` (`:1447`, called `:1456`) and
 `host_ui_restore()` (`return_to_oneui.sh:1257`, called
-`:1683`), `host_panel_size()` (`:964`, called `:972`) and `host_statusbar_spec()` (`:870`, called `:918`). They are the One UI code **moved verbatim**, and they do not yet meet
+`:1683`), `host_panel_size()` (`:964`, called `:972`) and `host_statusbar_spec()` (`:870`, called `:918`) and `host_cutout_holes()` (`:818`, called `:863`). They are the One UI code **moved verbatim**, and they do not yet meet
 the shape in "The contract" below: they take no arguments, read the session's
 globals, and report a failure by calling `refuse` or `failsafe`, which exit. The
-conformance table lists what each still needs. **None of the seven conforms yet:**
-the count that matters is 0 of 7, and the table's last column is the distance.
+conformance table lists what each still needs. **None of the eight conforms yet:**
+the count that matters is 0 of 8, and the table's last column is the distance.
 
 **What a stranger can do today.** With a rooted, unlocked phone that is not a
 Samsung and runs Android 12 or newer, a stranger can run `probe.sh` (or OneOS
@@ -72,6 +72,7 @@ bodies are not there yet (see the conformance table).
 | `host_rescue_guard` | `oneos_switch.sh:1447`, called `:1456` | none | no, the last command's | no: the check only echoes | write through a function that returns the failure, and return 1 when the flag did not take |
 | `host_panel_size` | `oneos_switch.sh:964`, called `:972` | none: reads `$MPW` and `$MLINE` from the session | no: it writes the file or writes nothing | no | take the width it needs as an argument, and return 1 when nothing was written |
 | `host_statusbar_spec` | `oneos_switch.sh:870`, called `:918` | none: reads `$HLINE`, `$HDW`, `$HPW`, `$HOLES`, `$HOST_TAB_S9_FE` | no | no | return 1 when it wrote neither file, and take the panel width as an argument |
+| `host_cutout_holes` | `oneos_switch.sh:818`, called `:863` | none: reads `$HLINE` and `$ONEOS_GUEST_HOLE_Y` | no | no | return 1 when it wrote no file, and take the display dump as an argument instead of reading `$HLINE` |
 | `host_ui_restore` | `return_to_oneui.sh:1257`, called `:1683` | none | no: 22 failure paths call `failsafe` | via `failsafe` | separate "cannot continue" (exit) from "did not fully restore" (return non-zero) |
 
 Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
@@ -92,7 +93,8 @@ Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 | `host_selinux_labels` | Which policy types exist, and what may be relabelled | `setenforce 0`, the `chcon` calls |
 | `host_panel_size` | The panel's physical size in pixels, the one number every other display fact is checked against | `host_panel_size()` (`oneos_switch.sh:964`): the physical width and height out of One UI's display dump |
 | `host_statusbar_spec` | The status bar height, cutout spec and corner radius the guest's overlays are built from | `host_statusbar_spec()` (`oneos_switch.sh:870`): One UI's display dump and window dump, scaled to the whole panel |
-| `host_display_config` | The display and input-port configuration the guest is given. Split into three moves: panel size and the status bar spec (both done, above), and the cutout holes, still in the preflight | `guest_start.sh:217-613`, plus the holes read in the preflight |
+| `host_cutout_holes` | The camera hole as a pixel rect on the whole panel, and the lens inside it | `host_cutout_holes()` (`oneos_switch.sh:818`): One UI's cutout line, scaled to the panel |
+| `host_display_config` | The display and input-port configuration the guest is given. Its three moves are done (panel size, status bar spec, cutout holes, above); what is left is the input-port side, `guest_start.sh:217-613` | `guest_start.sh:217-613` |
 | `host_hal_shims` | The stubs a guest needs for the host's non-AOSP HALs | `switcher/patches/samsung_*`, the `vendor.samsung.*` handling |
 | `host_return_preconditions` | What must be true before the return may start | `return_to_oneui.sh` checks |
 

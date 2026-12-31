@@ -126,6 +126,16 @@ host_rescue_guard() {
     return 0
 }
 
+# OPEN QUESTION. One UI reports its camera cutout as a rect in the size it runs
+# the panel at, with a lens box inside it. AOSP prints a cutout in dumpsys
+# display and in the display config XML, but nobody has confirmed on a phone
+# which of the two carries the lens, and a hole in the wrong place puts the
+# guest's camera overlays over the screen. The command below answers it.
+host_cutout_holes() {
+    host_open_question "where this host reports its camera cutout, and whether it reports a lens box inside it" \
+        "dumpsys display | grep -m3 -i cutout; cat /vendor/etc/displayconfig/*.xml 2>/dev/null | head -n 80; getprop ro.oplus.display.screenhole.positon"
+}
+
 # OPEN QUESTION. One UI's status bar height, cutout spec and corner radius come
 # out of its display dump and its window dump. AOSP prints a cutout in dumpsys
 # display and the status bar frame in dumpsys window, but the shape has not been
@@ -199,7 +209,7 @@ host_watchdogs_record() { host_watchdogs; }
 # refusal tells the tester what is missing. Delete a name here when its function
 # stops being an open question above.
 host_profile_ready() {
-    OPEN="host_ui_restore host_statusbar_spec host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims host_return_preconditions"
+    OPEN="host_ui_restore host_statusbar_spec host_cutout_holes host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims host_return_preconditions"
     [ -z "$OPEN" ] && return 0
     echo "host profile aosp: not ready on this phone: still an open question: $OPEN"
     echo "host profile aosp: each one prints the command that answers it; the answers come from probe.sh on the phone"

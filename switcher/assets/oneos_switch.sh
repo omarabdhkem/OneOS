@@ -808,6 +808,14 @@ case "$HDH" in ''|*[!0-9]*) HDH='' ;; esac
 #   its bottom. Some builds start its bounds at the spec's M 0,0 above the circle
 #   (A53 findings: 512,0:568,88 for "M 0,0 M 0,11.43 a 9.9,9.9 ...", the lens at
 #   32..88; one A36 build 505,0:575,92 for the A56's circle at 24..92).
+# host_cutout_holes: every internal panel's camera hole, as a pixel rect on the
+# whole panel (One UI reports it in the size it runs the panel at, and an Ultra
+# scales a @dp spec twice below full size), plus the lens inside it. Writes
+# $STAGE/host_holes and the main and cover lens boxes. Which line of a host's
+# display dump carries the cutout, and whether the host has a cutout at all, are
+# host facts. Host-profile contract: a host that is not One UI replaces this
+# body, not the sequence around it.
+host_cutout_holes() {
 HOLES=$(printf '%s\n' "$HLINE" | awk -v ym="${ONEOS_GUEST_HOLE_Y:-center}" '
     match($0, /uniqueId="local:[0-9]+", [0-9]+ x [0-9]+/) {
         t = substr($0, RSTART + 10, RLENGTH - 10); id = t; sub(/".*/, "", id)
@@ -851,6 +859,8 @@ if [ -n "$HOLES" ]; then
 else
     echo "Host camera hole: not read (no internal panel with a top cutout)"
 fi
+}
+host_cutout_holes
 # This phone's cutout and status bar height, for the UI activator's overlays in a
 # Pixel guest (a Galaxy S26 Ultra user, 0.4.17: Pixel's bar far taller than the
 # camera hole). The image's own device overlays (product, above OneOS's /oem
