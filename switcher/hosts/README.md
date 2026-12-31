@@ -12,12 +12,22 @@ one OEM's names. A host that is not One UI is a second profile, not a fork of
 
 **What exists today.** Four of the functions below are extracted and called:
 `host_watchdogs_record()` (`oneos_switch.sh:45`, called `:1742`),
-`host_ui_keep_stopped()` (`:81`, called `:1772`), `host_ui_stop()` (`:1677`,
-called `:1771`) and `host_ui_restore()` (`return_to_oneui.sh:1257`, called
-`:1669`). They are the One UI code **moved verbatim**, and they do not yet meet
+`host_ui_keep_stopped()` (`:81`, called `:1807`), `host_ui_stop()` (`:1677`,
+called `:1806`) and `host_ui_restore()` (`return_to_oneui.sh:1257`, called
+`:1683`). They are the One UI code **moved verbatim**, and they do not yet meet
 the shape in "The contract" below: they take no arguments, read the session's
 globals, and report a failure by calling `refuse` or `failsafe`, which exit. The
-conformance table lists what each still needs.
+conformance table lists what each still needs. **None of the four conforms yet:**
+the count that matters is 0 of 4, and the table's last column is the distance.
+
+**What a stranger can do today.** With a rooted, unlocked phone that is not a
+Samsung and runs Android 12 or newer, a stranger can run `probe.sh` (or OneOS
+Probe) and send back a report. He cannot complete a session, and that is the
+design, not a break: `aosp.sh` loads in the switch's preflight, prints the host
+facts it reads, and `host_profile_ready` then refuses the session with the list
+of functions still open. Nothing on the phone is changed. That refusal is what
+success looks like today; the first person who tries should expect it and not
+read it as a broken fork.
 
 They stay in the files they came from because a new file has to be staged by the
 app's lists before a session can read it (see "Staging" below).
@@ -56,9 +66,9 @@ bodies are not there yet (see the conformance table).
 | Function | Where | Args | Returns status | Says why | What it still needs |
 | --- | --- | --- | --- | --- | --- |
 | `host_watchdogs_record` | `oneos_switch.sh:45`, called `:1742` | none | no, the last command's | no | return 1 when `$STAGE` cannot be written; keep a discovery miss non-fatal |
-| `host_ui_keep_stopped` | `oneos_switch.sh:81`, called `:1772` | none | no | no | report whether the keeper actually started |
-| `host_ui_stop` | `oneos_switch.sh:1677`, called `:1771` | none | no: nothing in it is checked, a failed `setprop` or `kill` is silent | no | check `init.svc.zygote` reads `stopped` and return 1 when it does not |
-| `host_ui_restore` | `return_to_oneui.sh:1257`, called `:1669` | none | no: 22 failure paths call `failsafe` | via `failsafe` | separate "cannot continue" (exit) from "did not fully restore" (return non-zero) |
+| `host_ui_keep_stopped` | `oneos_switch.sh:81`, called `:1807` | none | no | no | report whether the keeper actually started |
+| `host_ui_stop` | `oneos_switch.sh:1677`, called `:1806` | none | no: nothing in it is checked, a failed `setprop` or `kill` is silent | no | check `init.svc.zygote` reads `stopped` and return 1 when it does not |
+| `host_ui_restore` | `return_to_oneui.sh:1257`, called `:1683` | none | no: 22 failure paths call `failsafe` | via `failsafe` | separate "cannot continue" (exit) from "did not fully restore" (return non-zero) |
 
 Not part of the contract: `host_state()` (`oneos_switch.sh:601`,
 `return_to_oneui.sh:683`) already carries the `host_` prefix and is unrelated.
@@ -104,16 +114,28 @@ was verified on hardware; that is a separate step and it needs a device.
 ## Staging
 
 The session scripts are shipped inside the app and written into the stage by
-`oneos_root.sh` (`receive`). A new file in `switcher/assets/` reaches a phone
-only if all three of these learn about it in the same change:
+`oneos_root.sh` (`receive`). A new **session script** reaches a phone only if
+these learn about it in the same change:
 
-1. `app-android/app/src/full/assets/root/oneos_root.sh:167` — the `SCRIPTS`
-   list. A name that is not in it is never received, so the session cannot
-   source it.
-2. `PackageSets.kt` — the per-image file set, which decides which staged files
-   each image gets.
-3. `switcher/patches/*.guards.txt` — the SHA-256 of every file
-   `guest_prepare.sh` checks before it binds anything.
+1. `app-android/app/build.gradle.kts`: `sessionScripts`, the map from the name
+   in `$STAGE` to the file in the repository. The build hashes that map into
+   `scripts.sha256`, so the staged copy is pinned, and a file in
+   `switcher/assets/` that is in neither `sessionScripts` nor
+   `switcherNotShipped` fails the build.
+2. `app-android/app/src/full/assets/root/oneos_root.sh`: the `SCRIPTS` list. A
+   name that is not in it is never received, so the session cannot source it.
+3. The source point: `oneos_switch.sh` sources the profile after the One UI
+   bodies and before the first call, and `return_to_oneui.sh` sources it before
+   the return body. A profile that is staged but never sourced is a document,
+   not a profile.
 
-Until that lands, an extracted function stays in the file it came from, which
-is why `host_watchdogs_record()` is still in `oneos_switch.sh`.
+Two lists do **not** apply to a host profile, though an earlier version of this
+section said they did: `PackageSets.kt` decides which files each **guest** image
+gets, and `switcher/patches/*.guards.txt` pins the guest overlays
+`guest_prepare.sh` binds over the guest's own files. A host script is neither; it
+is received into `$STAGE` and sourced by the session.
+
+`aosp.sh` is wired this way as of 2026-12-31: staged, sourced, and gated by
+`host_profile_ready`. Until that landed it was a file nothing read, which is why
+`host_watchdogs_record()` still lives in `oneos_switch.sh` as the One UI body the
+profile overrides rather than a file of its own.

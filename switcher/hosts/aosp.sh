@@ -22,8 +22,13 @@
 # exact command that answers it and returns non-zero, so a session stops in the
 # preflight instead of half-switching a phone on a guess.
 #
-# Nothing sources this file yet. See README.md for the contract and for the
-# three lists a new staged file has to join before a phone can read it.
+# It is staged as `aosp.sh` and sourced by oneos_switch.sh when
+# `ro.build.version.oneui` is empty (the branch that does nothing on a Samsung
+# host), and again by return_to_oneui.sh for the return body. `host_profile_ready`
+# is what makes that safe to do today: it returns non-zero while any function is
+# still an open question, so a session refuses in the preflight instead of
+# switching a phone this profile cannot give back. README.md has the contract and
+# the staging rule.
 
 host_profile_name() { echo "aosp"; }
 
@@ -35,7 +40,8 @@ host_open_question() {
 }
 
 # READY. Reads the host facts the rest of the profile branches on. Fails when
-# the host is below the Android 13 floor, which is a refusal, not a warning.
+# the host is below the Android 12 floor (SDK 31), which is a refusal, not a
+# warning.
 host_probe() {
     HOST_SDK=$(getprop ro.build.version.sdk)
     HOST_BRAND=$(getprop ro.product.brand)
@@ -129,6 +135,25 @@ host_watchdogs() {
 host_ui_restore() {
     host_open_question "what the host must be given back, in what order" \
         "run the probe (switcher/hosts/probe.sh) on this host and send the report; the restore order follows from which services the switch stopped"
+}
+
+# The name oneos_switch.sh calls today: host_watchdogs_record is the Samsung
+# function the seam was cut from. The contract name is host_watchdogs, and the
+# call site is renamed when the seam is finished; until then both resolve here.
+host_watchdogs_record() { host_watchdogs; }
+
+# The contract's one precondition check: a profile says whether it can finish a
+# session before one starts. oneos_switch.sh refuses the session when this
+# returns non-zero, so the phone is never switched by a profile that cannot give
+# it back. It names every function still open rather than counting them, so the
+# refusal tells the tester what is missing. Delete a name here when its function
+# stops being an open question above.
+host_profile_ready() {
+    OPEN="host_ui_restore host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims host_return_preconditions"
+    [ -z "$OPEN" ] && return 0
+    echo "host profile aosp: not ready on this phone: still an open question: $OPEN"
+    echo "host profile aosp: each one prints the command that answers it; the answers come from probe.sh on the phone"
+    return 1
 }
 
 host_vendor_overlay() {

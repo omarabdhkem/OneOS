@@ -1665,5 +1665,19 @@ say "One UI restored in place ($(getenforce))."
 
 }
 
+# Host profile: the same file oneos_switch.sh loads, sourced here for the return
+# body (switcher/hosts/README.md). A session on a phone that is not One UI
+# refuses in the switch's preflight, so this only matters for a session started
+# by a build that did not check; it keeps the return from running One UI's
+# restore on another system, which would restart services that are not there.
+if [ -z "$(getprop ro.build.version.oneui 2>/dev/null)" ]; then
+    [ -f "$S/aosp.sh" ] && . "$S/aosp.sh"
+    type host_ui_restore >/dev/null 2>&1 || {
+        echo "PREFLIGHT REFUSED: this phone is not One UI and has no host_ui_restore (host profile $(host_profile_name 2>/dev/null))"
+        echo "Nothing was changed by the return; reboot to boot the phone's own system again."
+        exit 2
+    }
+fi
+
 echo "=== [4/4] $(date +%T) Starting One UI in place ==="
 host_ui_restore

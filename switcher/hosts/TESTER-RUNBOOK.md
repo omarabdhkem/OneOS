@@ -6,9 +6,14 @@ by collecting facts from real phones, because every profile so far has been
 written from a phone somebody could hold.
 
 **Nothing in this phase switches your phone.** Everything below only reads. The
-switch on a non-Samsung host does not exist yet: four of the profile's functions
-are written, the rest are open questions, and each one names the command that
-answers it. Your report answers them.
+host profile now loads: `aosp.sh` is staged with the app and sourced by the
+switch. It stops itself before the first change: `host_profile_ready` returns
+non-zero while nine of its thirteen functions are open questions, so the switch
+refuses the session in the preflight and prints the list. If you see
+`Host profile: aosp, <brand> <model>, SDK 31` followed by `PREFLIGHT REFUSED`
+and a list of `host_*` names, that is the expected result today: the profile
+loaded, read your phone, and declined to switch a phone it cannot give back.
+Your report is what closes those names.
 
 ## What your phone has to be
 

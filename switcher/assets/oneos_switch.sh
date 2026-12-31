@@ -1767,6 +1767,41 @@ if [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ]; then
 fi
 }
 
+# --- HOST PROFILE: load it ---------------------------------------------------
+# Everything above is the One UI host: Samsung's service names, Samsung's
+# watchdog, Samsung's return. A phone whose stock system is not One UI runs the
+# same sequence with its own host facts, and those live in a profile file
+# (switcher/hosts/aosp.sh, staged as aosp.sh). It is sourced here: after the One
+# UI bodies above, so a profile's definitions win, and before the first call
+# below, so no session ever runs a mix of the two.
+#
+# ro.build.version.oneui is the marker OneOS already uses to tell One UI from
+# another system (guest_prepare.sh reads the same property out of the guest's
+# build.prop). A Samsung host has it, so it takes the branch that changes
+# nothing.
+#
+# A profile says whether it can finish a session before one starts: any function
+# it has not answered yet makes host_profile_ready return non-zero, and the
+# session refuses here, in the preflight. That is the only safe order, because
+# return_to_oneui.sh calls host_ui_restore with no status check: a phone that
+# cannot be given back must never be switched in the first place.
+host_refuse() {
+    echo "PREFLIGHT REFUSED: $*"
+    echo "Nothing on the phone was changed; the phone's own system keeps running."
+    exit 2
+}
+if [ -z "$(getprop ro.build.version.oneui 2>/dev/null)" ]; then
+    [ -f "$STAGE/aosp.sh" ] || host_refuse "this phone's stock system is not One UI and no host profile is staged ($STAGE/aosp.sh)"
+    . "$STAGE/aosp.sh" || host_refuse "the host profile $STAGE/aosp.sh refused to load"
+    for f in host_ui_stop host_ui_keep_stopped host_watchdogs_record host_ui_restore; do
+        type "$f" >/dev/null 2>&1 || host_refuse "the host profile $(host_profile_name 2>/dev/null) does not provide $f"
+    done
+    echo "Host profile: $(host_profile_name 2>/dev/null), $(getprop ro.product.brand) $(getprop ro.product.model), SDK $(getprop ro.build.version.sdk)"
+    if type host_profile_ready >/dev/null 2>&1; then
+        host_profile_ready || host_refuse "the host profile $(host_profile_name 2>/dev/null) cannot finish a session on this phone yet (switcher/hosts/README.md lists what it still needs)"
+    fi
+fi
+
 echo "=== [4b/6] $(date +%T) Stopping the One UI framework ==="
 host_ui_stop
 host_ui_keep_stopped

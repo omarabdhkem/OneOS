@@ -181,6 +181,10 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "guest_start.sh" to File(repoRoot, "switcher/assets/guest_start.sh"),
     "guest_props.sh" to File(repoRoot, "switcher/assets/guest_props.sh"),
     "return_to_oneui.sh" to File(repoRoot, "switcher/assets/return_to_oneui.sh"),
+    // 12-31: the host profile (switcher/hosts/README.md). oneos_switch.sh sources it
+    // when ro.build.version.oneui is empty, so a phone whose stock system is not One UI
+    // runs the same sequence with its own host facts; it stays next to its contract.
+    "aosp.sh" to File(repoRoot, "switcher/hosts/aosp.sh"),
     // 0.4.61 (pull request #58): Samsung rild's new-SMS queue bypass for the guest (inbound SMS).
     "libsec-ril-patch.sh" to File(repoRoot, "switcher/assets/libsec-ril-patch.sh"),
     "check_host_apex.sh" to File(repoRoot, "switcher/assets/check_host_apex.sh"),
