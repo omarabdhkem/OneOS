@@ -766,6 +766,12 @@ if [ "$MODE" = inplace ]; then
     # whether the baseline is from this very boot are host facts. Host-profile
     # contract: a host that is not One UI replaces this body, not the sequence
     # around it. It sets MODE, which is the decision, rather than returning it.
+    # A host profile that is not One UI already defined this when it was
+    # sourced above; the One UI body below is the fallback for a One UI host,
+    # which sources no profile. Defining it unconditionally would replace the
+    # profile's body with One UI's, which is the reverse of what the comment
+    # above asks for.
+    if ! type host_return_preconditions >/dev/null 2>&1; then
     host_return_preconditions() {
     RP=""
     for c in /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop /debug_ramdisk/resetprop /sbin/resetprop; do
@@ -784,6 +790,7 @@ if [ "$MODE" = inplace ]; then
         MODE=reboot
     fi
     }
+    fi
     host_return_preconditions
 fi
 
@@ -1278,6 +1285,10 @@ echo "=== [4/4] $(date +%T) Starting One UI in place ==="
 # guest process in the container's mount namespace gone, the overlays off, the
 # services One UI had at the switch back on their own pids. Host-profile
 # contract: a non-One UI host replaces this body, not the return sequence.
+# As with host_return_preconditions above: a host profile that is not One UI
+# defined this when it was sourced, and defining it again here would replace
+# that body with One UI's, which is the reverse of what the comment asks for.
+if ! type host_ui_restore >/dev/null 2>&1; then
 host_ui_restore() {
 g=0
 for p in /proc/[0-9]*; do
@@ -1690,4 +1701,5 @@ say "One UI restored in place ($(getenforce))."
 }
 
 echo "=== [4/4] $(date +%T) Starting One UI in place ==="
+fi
 host_ui_restore
