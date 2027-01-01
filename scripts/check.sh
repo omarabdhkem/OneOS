@@ -28,6 +28,12 @@
 #                                 its source. Needs JDK 21 and the Android SDK,
 #                                 and refuses without CHECK_HAVE_ANDROID=1
 #
+# A green here is a claim, and the duration is the evidence. The app-tests step
+# now says whether the suite ran or was restored from the Gradle build cache,
+# because both print the same green tick: run 53181617718 executed the suite in
+# 8m51s, and run 53183460645 restored it in 25s. Same workflow, same conclusion,
+# different meaning - if a run is fast, read the line before believing it.
+#
 # What this does not do: build the APK, sign anything, or reach the network
 # outside --images. Those belong to the workflows that have the credentials and
 # the toolchains, and they stay there.
