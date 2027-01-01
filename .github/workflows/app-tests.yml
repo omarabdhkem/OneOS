@@ -3,17 +3,25 @@ name: App tests
 # The app's unit tests. Nothing else in this repository builds Kotlin or runs a
 # test, so a green run without this job says nothing about app-android.
 #
-# What runs: `./gradlew test` - :core:model (54 test files), :core:safety (1)
-# and :core:root (20), the three modules that have tests. :app and :guest have
-# no test sources, so their test tasks are NO-SOURCE and resolve no classpath.
+# The target is named, not inherited. `./gradlew test` from app-android puts
+# :app in the task graph, and :app depends on io.github.tribalfs:oneui-design,
+# which lives in GitHub Packages and cannot be read without a token. The first
+# run of this workflow proved that: `test` failed with 401 Unauthorized on
+# maven.pkg.github.com/tribalfs/*, even though :app has no test sources.
 #
-# The credential: :app depends on io.github.tribalfs:oneui-design, which lives
-# in GitHub Packages and cannot be read by a clean clone without a token
-# (docs/app/BUILDING.md section 2). This job deliberately supplies no token and
-# vendors nothing: none of the three tested modules depends on that library
-# (core/*/build.gradle.kts declare junit and smali-dexlib2 only), so the tests
-# never reach it. If a test task ever starts resolving it, this job fails with
-# the 401 rather than working around it.
+# So this runs the three modules that have tests and nothing else:
+# :core:model (54 test files), :core:safety (1) and :core:root (20). They
+# declare junit and smali-dexlib2 only, so no token is needed and none is
+# supplied.
+#
+# :app is out of this gate, and that is written down rather than worked around:
+# its tests cannot run until the oneui-design dependency question is answered -
+# a token in CI, a different source for the library, or dropping it. That is the
+# owner's decision. No token, no vendored copy, and no pretending the app is
+# covered until then.
+#
+# If a test task ever starts resolving that library, this job fails with the 401
+# rather than passing quietly.
 
 on:
   push:
@@ -24,7 +32,7 @@ permissions:
 
 jobs:
   test:
-    name: gradlew test
+    name: gradlew test, the three modules that have tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +53,6 @@ jobs:
         with:
           packages: 'platforms;android-37.0 build-tools;37.0.0'
 
-      - name: gradlew test
+      - name: gradlew test, the three modules that have tests
         working-directory: app-android
-        run: ./gradlew --no-daemon --stacktrace test
+        run: ./gradlew --no-daemon --stacktrace :core:model:test :core:safety:test :core:root:test
