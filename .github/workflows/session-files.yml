@@ -25,5 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: check
-        run: python3 scripts/check-session-file-lists.py
+      - name: session files
+        # One definition of the step: scripts/check.sh --session-files. Calling the script here
+        # instead meant `./scripts/check.sh` never ran it, and a check that CI runs while the local
+        # gate does not is the same fault as two copies of a step that disagree.
+        run: ./scripts/check.sh --session-files

@@ -11,12 +11,17 @@
 # Usage:
 #   scripts/check.sh              identity, then the shell checks: the last
 #                                 definition of a function, every embedded sh -c
-#                                 body, a # line inside a double-quoted string, and
-#                                 every smali reference the patches make. All of
-#                                 them run anywhere, with no network and no
-#                                 toolchain.
+#                                 body, a # line inside a double-quoted string, the
+#                                 smali references the patches make, the check
+#                                 scripts' own callers, the device table, and the
+#                                 three session-file lists. All of them run
+#                                 anywhere, with no network and no toolchain.
 #   scripts/check.sh --identity   one step, for the workflow that shows it alone
 #   scripts/check.sh --shell
+#   scripts/check.sh --session-files
+#                                 the three session-file lists, alone: what
+#                                 session-files.yml runs, so the workflow and the
+#                                 local gate are one definition rather than two
 #   scripts/check.sh --images     the mirror check: a network check, weekly and
 #                                 on demand, not on a pull request
 #   scripts/check.sh --app-tests  the Kotlin suite, then the dt2s smali against
@@ -33,10 +38,11 @@ case "${1:-}" in
     "") ;;
     --identity) mode=identity ;;
     --shell) mode=shell ;;
+    --session-files) mode=session-files ;;
     --images) mode=images ;;
     --app-tests) mode=app-tests ;;
     *)
-        echo "usage: $0 [--identity|--shell|--images|--app-tests]" >&2
+        echo "usage: $0 [--identity|--shell|--session-files|--images|--app-tests]" >&2
         exit 2
         ;;
 esac
@@ -80,6 +86,14 @@ shell_definitions() {
     python3 scripts/check-generated-data.py
 }
 
+# The three hand-edited lists that name the session scripts. Their own workflow ran this by calling
+# the script directly, which meant `./scripts/check.sh` never ran it: a check in CI and not in the
+# gate is two definitions of one step, and only one of them was being kept.
+session_files() {
+    step "session files: the three lists agree, and every host_* call resolves"
+    python3 scripts/check-session-file-lists.py
+}
+
 if [ "$mode" = identity ]; then
     identity
     exit 0
@@ -87,6 +101,11 @@ fi
 
 if [ "$mode" = shell ]; then
     shell_definitions
+    exit 0
+fi
+
+if [ "$mode" = session-files ]; then
+    session_files
     exit 0
 fi
 
@@ -160,6 +179,7 @@ fi
 
 identity
 shell_definitions
+session_files
 
 printf '\nnote: the app tests are a separate mode (--app-tests) because they need JDK 21 and the\n'
 printf 'Android SDK. They are not run here, and this line is the record that they were not.\n'
