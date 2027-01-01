@@ -52,9 +52,12 @@ tasks.withType<Test>().configureEach {
     inputs.file(installdFixture).withPropertyName("installdFixture")
     inputs.dir(packagesDir).withPropertyName("packages")
     // runLogs is read by tests through oneos.runLogs and was not declared, so a change to the logs
-    // did not invalidate the build cache. Optional because out/logs is a build artifact directory
-    // and a clean checkout does not have it.
-    inputs.dir(runLogs).withPropertyName("runLogs").optional()
+    // did not invalidate the build cache. A fileTree rather than inputs.dir: out/logs is a build
+    // artifact directory that a clean checkout does not have, and inputs.dir validates that the
+    // path exists (the first version of this used .optional(), which does not mean that, and it
+    // failed the test task with "Input file does not exist" on every machine without out/logs).
+    // A fileTree over a directory that is not there is simply empty.
+    inputs.files(fileTree(runLogs)).withPropertyName("runLogs")
     systemProperty("oneos.appAssets", appAssets.asFile.path)
     systemProperty("oneos.fullAssets", fullAssets.asFile.path)
     systemProperty("oneos.appSources", appSources.asFile.path)
