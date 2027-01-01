@@ -229,6 +229,22 @@ the overlays, RROs and patchers in `switcher/` exist to shape **One UI's** frame
 has a different one, so each has to be re-derived rather than kept. Nothing in this repo counts that
 surface today.
 
+**The upper bound, counted.** The term that was "unknown under B" is the overlay and patcher tree, and
+it can be counted the same way as everything else here:
+
+| Measure | Value | Command |
+| --- | --- | --- |
+| Patcher scripts under `switcher/patches/` | 162 | `ls switcher/patches/*.py \| wc -l` |
+| Of those, naming a Samsung, One UI or `sec.` package | 31 | `git grep -l -E 'com\.samsung\|com\.sec\.\|sec\.android\|oneui' -- 'switcher/patches/*.py'` |
+| Overlay directories under `switcher/overlays/` | 38 | `ls -d switcher/overlays/* \| wc -l` |
+| Of those, named for One UI or Samsung | 6 (`fold8_oneui95_framework`, `fold_oneui95_framework`, `fold_oneui95_systemui`, `samcam_oneui_compat`, `samsung_brightness_range`, `samsung_brightness_range_34`) | `ls -d switcher/overlays/* \| grep -icE 'oneui\|samsung\|sec'` |
+| Smali patch files carried in the tree | 50 | `git ls-files 'switcher/patches/*.smali' \| wc -l` |
+
+So under B, **31 of 162 patchers and 6 of 38 overlays name a surface that a GSI guest does not have**,
+and the other 131 patchers and 32 overlays are the ones that could carry over unchanged - subject to
+reading them one at a time, which is the pass this count does not do. That is the honest size of the
+upper bound: a fifth of the patcher tree, not all of it, and not none of it.
+
 **So the estimate is: host work (the same at both ends) plus a guest-side term that is zero under A
 and unknown under B.** The range is bounded at the bottom by A and at the top by "every overlay and
 patcher that names a One UI framework class must be re-derived". That upper number is the one to
