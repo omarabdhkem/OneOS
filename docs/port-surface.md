@@ -241,15 +241,73 @@ it can be counted the same way as everything else here:
 | Smali patch files carried in the tree | 50 | `git ls-files 'switcher/patches/*.smali' \| wc -l` |
 
 So under B, **31 of 162 patchers and 6 of 38 overlays name a surface that a GSI guest does not have**,
-and the other 131 patchers and 32 overlays are the ones that could carry over unchanged - subject to
-reading them one at a time, which is the pass this count does not do. That is the honest size of the
-upper bound: a fifth of the patcher tree, not all of it, and not none of it.
+and the other 131 patchers and 32 overlays are the ones that could carry over unchanged. What the 31
+are is read one at a time in the next table, and reading them changes what the upper bound means.
 
-**So the estimate is: host work (the same at both ends) plus a guest-side term that is zero under A
-and unknown under B.** The range is bounded at the bottom by A and at the top by "every overlay and
-patcher that names a One UI framework class must be re-derived". That upper number is the one to
-count next, and it is countable the same way as the rest of this map - `rg` for the framework classes
-the overlays and patchers reference.
+**What the 31 actually depend on, read one at a time.** "Names a Samsung package" is not the same as
+"needs a Samsung surface". Read against their own docstrings, the 31 split by *which side* has to be
+One UI for the patch to exist at all:
+
+| Patcher | Depends on | Why, from its own docstring |
+| --- | --- | --- |
+| `a16_boot_phase_attribution` | One UI guest | "One UI 9.5 on One UI 8": a boot phase that trips Android 17's attribution check in One UI 8's Bluetooth module |
+| `a16_bootphase_connectivity` | One UI guest | One UI 8's `NearbyService` in the phone's own connectivity module, which the set keeps |
+| `a16_call_listener_stub` | One UI guest | an empty `ConnectivityCallListenerService` the image declares and One UI 8 binds |
+| `a16_camera` | One UI guest | run on the `oneui95-a16` set's `framework_patched.jar` |
+| `a16_camera_batch_off` | One UI guest | Android 17's batch `configureStreams` against One UI 8's `ICameraDeviceUser` |
+| `a16_connectivity_compat` | One UI guest | the image's calls into a connectivity module One UI 8 does not have |
+| `guest_oemnetd_abi` | One UI guest | `IOemNetd` is Samsung's extension of netd, and "netd is One UI's process" |
+| `guest_sec_ims_signature` | One UI guest | `com.sec.imsservice` is Samsung's VoLTE app, signed with Samsung's platform key |
+| `guest_secims_members` | One UI guest | Samsung IMS's framework additions as stand-ins in the guest's `framework.jar` |
+| `guest_secims_path_upgrade` | One UI guest | the carve-out for `com.sec.imsservice` in `android.uid.system` |
+| `guest_secims_ready` | One UI guest | Samsung's VoLTE app hears that telephony is ready |
+| `oneui95_fold8_pdi_framework` | One UI guest | "Select Samsung's app-private PDI fallback on the Fold8 One UI 9.5 donor" |
+| `oneui_engmode_undeclared` | One UI guest | One UI 9.5's engineering-mode client with no `ISehEngmode` HAL |
+| `oneui_mmac_empty_signer` | One UI guest | One UI 9.5's `ignore_mac_permissions_package` leaves a `<signer>` stanza empty |
+| `oneui_moneta_fallback` | One UI guest | `SemPassStorageManager` is null in Smart Suggestions' Moneta process |
+| `oneui_no_privacy_display` | One UI guest | One UI 9.5 sets the S26 Ultra's Privacy Display flags |
+| `oneui_privacy_display_controller_always` | One UI guest | WindowManagerService always makes its `PrivacyDisplayController` |
+| `oneui_privacy_display_null_safe` | One UI guest | Privacy Display calls without a controller |
+| `oneui_sdhms_guest` | One UI guest | Device Care's battery usage comes from Samsung's SDHMS |
+| `oneui_sehbt_nowait` | One UI guest | `BluetoothManagerService` asks for Samsung's `ISehBluetooth` HAL |
+| `oneui_vaultkeeper_unreachable` | One UI guest | `VaultKeeperService` with no `ISehVaultKeeper` HAL |
+| `samsung_no_knoxguard30` | One UI guest | One UI 9.5's SystemServer starts `knoxguard30`, which cannot reach the phone's TA |
+| `cci_oneui95` | One UI host | One UI 9.5's cameraserver reads a sixth `CameraCompatibilityInfo` field from AOSP guests |
+| `cci_oneui95_app_parcel` | One UI host | the same class inside `CompatibilityInfo`, which the guest's system_server sends |
+| `cci_oneui95_read_fix` | One UI host | the same sixth field against R8-built guest frameworks |
+| `pixel_camera_abi` | One UI host | "the guest's camera clients talk to One UI's cameraserver, and Samsung's camera interfaces are not AOSP's" |
+| `pixel_camera_native` | One UI host | the native twin of the above |
+| `guest_prox_hover` | One UI host | a Galaxy's Hover Proximity Sensor, which the guest cannot otherwise see |
+| `skip_host_apex_services` | One UI host | "the host apexd reports Samsung's own APEXes to the guest" |
+| `a18_telecom_priv_app` | neither | Android 18 Telecom's resource lookup, found on a One UI 8 phone but about A18 |
+| `guest_power_guards` | neither | the container's vold committing a boot checkpoint; found on a ColorOS host |
+
+**The six overlays, the same way.** `f8u_oneui95_framework` and `fold8_oneui95_framework` are One UI 9.5
+framework overlays for the two Fold donors, `fold_oneui95_systemui` is the same for SystemUI, and
+`samcam_oneui_compat` carries `OneUiVersion.java.in` for Samsung's camera - four that exist because
+the **guest** is One UI. `samsung_brightness_range` and `samsung_brightness_range_34` carry One UI's
+brightness range "for the guest's slider" against Samsung's composer - two that exist because the
+**host** is a Galaxy. None of the six survives a non-Samsung host with a GSI guest, and none of them
+has to be re-derived: they are overlays for a framework that will not be there.
+
+**The split is 22 / 7 / 2**, and it changes what End B means. Twenty-two of the thirty-one exist
+because **the guest** is One UI: they patch One UI's own framework, IMS, Knox, SDHMS, Privacy Display
+and camera interfaces. Seven exist because **the host** is One UI: they fix a guest's calls into One
+UI's cameraserver, netd, apexd and sensors. Two are about the Android version and the container and
+would carry over to any host or guest.
+
+So a non-Samsung host with a GSI guest does not have to *re-derive* 31 patchers. It does not need
+twenty-two of them at all, and the seven host-side ones go with the One UI host they patch against.
+**The patcher tree is mostly scaffolding for one or both ends being One UI, not port work.** What
+remains unknown is what a GSI guest would need *instead* - a different question, and the overlays
+above are where it starts.
+
+**So the estimate is: host work, which is the same at both ends, plus a guest-side term that is zero
+under A and, under B, a subtraction rather than an addition** - 22 patchers and 4 overlays that stop
+existing, 7 patchers and 2 overlays that go with the One UI host they patch against, 2 patchers that
+carry over. What a GSI guest needs *instead* is not counted here: it is a different question from
+"how much of this do we port", and answering it needs the guest's own framework rather than this
+repository. That is the honest edge of the map, not a number it can produce by counting harder.
 
 **What does not move with guest scope, and is worth saying because it looks like it should:** the
 SESL volume. 91 `.kt` and 81 `.xml` files reference SESL/One UI, and 17 `sesl*` view APIs are called
