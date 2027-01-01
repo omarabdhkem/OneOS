@@ -30,6 +30,9 @@ tasks.test {
     inputs.files(fileTree(switcherAssets) { include("*.sh") }).withPropertyName("switcherScripts")
     inputs.files(fileTree(packagesDir) { include("*.sha256", "series.txt") }).withPropertyName("packageLists")
     inputs.files(stringsModel).withPropertyName("stringsModel").optional()
+    // The checkout root: a test that reads a file in the repository must not depend on the
+    // directory Gradle happens to run it from.
+    systemProperty("oneos.repoRoot", rootProject.rootDir.parentFile.absolutePath)
     systemProperty("oneos.probeDir", probeAssets.asFile.path)
     systemProperty("oneos.installdFixture", installdFixture.asFile.path)
     systemProperty("oneos.switcherAssets", switcherAssets.asFile.path)
