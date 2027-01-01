@@ -36,8 +36,6 @@ jobs:
           # value is empty or all zeroes and the script falls back to
           # origin/$GITHUB_BASE_REF, which is what CI sets for a pull request.
           COMMIT_IDENTITY_BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
-        run: |
-          case "$COMMIT_IDENTITY_BASE" in
-            ''|0000000000000000000000000000000000000000) unset COMMIT_IDENTITY_BASE ;;
-          esac
-          python3 scripts/check-commit-identity.py
+        # The step, its environment and the all-zero base are defined in
+        # scripts/check.sh --identity, so a local run is the same run.
+        run: ./scripts/check.sh --identity

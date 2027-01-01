@@ -24,4 +24,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: image mirror
-        run: python3 scripts/check-image-mirror.py
+        # One definition of the step: scripts/check.sh --images.
+        run: ./scripts/check.sh --images
