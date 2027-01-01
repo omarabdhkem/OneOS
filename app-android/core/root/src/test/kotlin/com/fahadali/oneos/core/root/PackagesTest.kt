@@ -91,9 +91,17 @@ class PackagesTest {
         // The manager is built from :guest; it is deliberately absent in a clean
         // source checkout. Full APK assembly separately requires its real bytes.
         val generated = setOf("guest_manager.apk")
-        assertEquals((names - setOf("oneos_tunnel.sh", "7zz")) + generated, shipped.toSet())
         val build = File(Shipped.appAssets, "../../../build.gradle.kts").readText()
-        for (n in shipped) assertTrue("app/build.gradle.kts does not ship $n", build.contains("\"$n\" to File(repoRoot, \"switcher/assets/$n\")"))
+        // Session scripts that are not files of switcher/assets: the host profiles,
+        // switcher/hosts/aosp.sh staged since fca37ba. Which names those are is read
+        // from the build's own list, not kept as a second list here.
+        val fromHosts = shipped.filter { build.contains("\"$it\" to File(repoRoot, \"switcher/hosts/$it\")") }.toSet()
+        assertEquals((names - setOf("oneos_tunnel.sh", "7zz")) + generated + fromHosts, shipped.toSet())
+        for (n in shipped) assertTrue(
+            "app/build.gradle.kts does not ship $n",
+            build.contains("\"$n\" to File(repoRoot, \"switcher/assets/$n\")") ||
+                build.contains("\"$n\" to File(repoRoot, \"switcher/hosts/$n\")"),
+        )
         assertTrue(build.contains("val switcherNotShipped = setOf(\"oneos_tunnel.sh\", \"7zz\")"))
     }
 }
