@@ -7,6 +7,10 @@ Written 2027-01-01 against `main` at `aaa1ff51`. The counts below are from App t
     :core:model:test                     398 tests, 1 failed, 1 skipped
     :core:root:testDebugUnitTest         191 tests, 65 failed, 1 skipped
 
+**State when this file was last updated:** three runs on `main` after the first two fixes still
+failed - `53136636551` (`acd77053`), `53136835932` (`e0eff40`) and `53137477226` (`e13dea2`) -
+and the third cause below is why. The counts at the top are from the first run with messages.
+
 **This check is deliberately non-blocking.** `main` has been red on App tests since the
 workflow merged - `738d5fb`, `e1731e4` and `aaa1ff5` - so every pull request starts from a red
 `main`, and a red badge there is expected until the failures below are fixed. It is not a
@@ -31,8 +35,10 @@ difference is the reason this section exists:
   `io.github.tribalfs:oneui-design` 401. That was the target, not the suite, and it was fixed by
   naming the three module tasks.
 - **Every run after that failed on the tests themselves**: the 65 `StageScriptTest` failures and
-  the 1 `ImageGuideTest` failure above. Both were real defects in the tree, and both are fixed
-  in the commits named above.
+  the 1 `ImageGuideTest` failure above. Both were real defects in the tree. Fixing them did not
+  make the suite pass: the fix for the first one added a name to a list that a third test checks,
+  and that test then failed (cause 4 below). The runs at `acd77053`, `e0eff40` and `e13dea2`
+  failed on that, not on the two.
 
 So "non-required and red before this change" is true of the check and misleading about the
 suite: it does not mean a suite with a green past is currently red, because until the fix it had
@@ -84,6 +90,28 @@ The guide is generated from the app's image table, and the checked-in copy still
 Hugging Face mirror while the generator emits SourceForge links. Regenerated, and the generator
 now says which image the mirror does not have (`ImageRef.mirrorMissing`, Hello UI 17 today) so the
 guide and the generator agree on something true. See the images change for the evidence.
+
+### 4. `PackagesTest > switcherAssetsAreShippedOrExcludedOnPurpose`: created by the fix for 1
+
+    java.lang.AssertionError: expected:<[OneOSAmbientTrigger.dex, ... 54 names ...]>
+      but was:<[guest_runtime.sh, guest_root, ..., aosp.sh, ... 55 names ...]>
+
+The test holds the session-script list to the files of `switcher/assets`: every name
+`RootScript.SCRIPTS` carries is a file there, or is `oneos_tunnel.sh`/`7zz`/`guest_manager.apk`,
+and `app/build.gradle.kts` names its source. Adding `aosp.sh` to that list broke it, because
+`aosp.sh` lives in `switcher/hosts/` - the build already maps it there
+(`"aosp.sh" to File(repoRoot, "switcher/hosts/aosp.sh")`), and the test did not know that a
+session script could come from anywhere but `switcher/assets`.
+
+The fix reads the exception from the build instead of hardcoding it: a shipped name whose line
+in `app/build.gradle.kts` points at `switcher/hosts/<name>` is counted as coming from there, and
+every name still has to be shipped by one of the two. The rule the test enforces is unchanged -
+a name nothing ships still fails it.
+
+This is the ordinary shape of a fix: the first two causes were real, and removing them exposed a
+third that only the new state could reach. It is recorded here rather than quietly folded into
+the previous entry, because "the fix broke a test" and "the test was already wrong" are different
+facts and only the first is true.
 
 ## What is verified here, and what is not
 
