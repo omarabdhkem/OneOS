@@ -15,8 +15,16 @@ object ImageGuide {
         out.append("Generated from the app's phone list (`ImageGuide`); `ImageGuideTest` keeps it in step. ")
         out.append("Download only the `.gz` of a system your phone is listed under, then pick it in OneOS. ")
         out.append("OneOS checks the file's SHA-256 before it uses it.\n\n")
+        val missing = images.filter { it.mirrorMissing != null }
         out.append("Downloads: each system's own link below (the SourceForge mirror, resumable); all of them are also in ")
-            .append("the Google Drive folder ").append(Images.SHARED_FOLDER_URL).append("\n")
+            .append("the Google Drive folder ").append(Images.SHARED_FOLDER_URL).append(".\n")
+        if (missing.isNotEmpty()) {
+            out.append("Not on the mirror yet: ")
+                .append(missing.joinToString("; ") { it.label })
+                .append(" - its entry says what the last check saw. ")
+                .append(images.size - missing.size).append(" of the ").append(images.size)
+                .append(" download from the mirror today.\n")
+        }
         for (image in images) {
             val phones = profiles.filter { it.enabled }.mapNotNull { p -> p.choice(image.id)?.let { p to it } }
             out.append("\n## ").append(image.label).append("\n\n")
@@ -24,6 +32,13 @@ object ImageGuide {
                 .append(String.format(Locale.ROOT, "%.2f GB", image.gzBytes / 1e9)).append(")\n")
             out.append("- SHA-256: `").append(image.gzSha256).append("`\n")
             out.append("- Download: ").append(image.mirrorUrl).append("\n")
+            image.mirrorMissing?.let { seen ->
+                // The folder named on the line, not "above": a reader who lands on this
+                // section should not have to scroll up to find out where the file is.
+                out.append("- Mirror: not on the mirror yet (").append(seen)
+                    .append("). It is in the shared Google Drive folder: ").append(Images.SHARED_FOLDER_URL)
+                    .append("\n")
+            }
             if (phones.isEmpty()) {
                 out.append("- Phones: none in this build\n")
                 continue
