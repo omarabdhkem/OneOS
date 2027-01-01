@@ -76,6 +76,8 @@ shell_definitions() {
     python3 scripts/check-smali-refs.py switcher/patches
     step "tool callers: every check script says who runs it, and that caller mentions it"
     python3 scripts/check-tool-callers.py
+    step "generated data: the device table and its tarball agree with the profiles"
+    python3 scripts/check-generated-data.py
 }
 
 if [ "$mode" = identity ]; then
