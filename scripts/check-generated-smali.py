@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""The committed dt2s smali must still be what dt2s/src compiles to.
+"""Every committed smali tree that a generator writes must still be what its source compiles to.
 
-`switcher/patches/fold8-pixel/dt2s/smali` is generated: `dt2s/build.sh` compiles
-`dt2s/src/oneos/sysui/*.java` with javac and d8, then turns the dex back into smali with apktool.
+Two of them so far, both from `dt2s/build.sh`, which compiles Java with javac and d8 and turns the dex
+back into smali with apktool: `fold8-pixel/dt2s/smali` from `dt2s/src`, and `pixel-launcher/smali-add`
+from `pixel-launcher/src`.
 Nothing regenerates it on a build, so it can drift from the source silently, and it is installed
 into SystemUI on a shipped channel (`fold8-pixel/build-systemui.py`, `pixel-bar`, `pixel-launcher`).
 A helper that is stale or hand-edited there is a crash on a phone, not in a test.
@@ -30,8 +31,11 @@ import subprocess
 import sys
 import tempfile
 
-SRC = "switcher/patches/fold8-pixel/dt2s/src"
-SMALI = "switcher/patches/fold8-pixel/dt2s/smali"
+# (source, committed smali, the generator that makes one from the other)
+PAIRS = [
+    ("switcher/patches/fold8-pixel/dt2s/src", "switcher/patches/fold8-pixel/dt2s/smali", "dt2s/build.sh"),
+    ("switcher/patches/pixel-launcher/src", "switcher/patches/pixel-launcher/smali-add", "dt2s/build.sh"),
+]
 
 
 def sdk_roots():
@@ -140,28 +144,38 @@ def main():
     root = os.path.abspath(args.root)
 
     if not javac() or not javap():
-        print("dt2s smali: skipped, no JDK (javac/javap not on PATH and JAVA_HOME unset)")
+        print("generated smali: skipped, no JDK (javac/javap not on PATH and JAVA_HOME unset)")
         return 2
     jar = android_jar()
     if not jar:
-        print("dt2s smali: skipped, no android.jar under ANDROID_HOME/ANDROID_SDK_ROOT platforms")
+        print("generated smali: skipped, no android.jar under ANDROID_HOME/ANDROID_SDK_ROOT platforms")
         return 2
 
-    src = os.path.join(root, SRC)
-    committed = smali_signatures(os.path.join(root, SMALI))
+    rc = 0
+    for src_rel, smali_rel, generator in PAIRS:
+        rc = max(rc, check_pair(root, jar, src_rel, smali_rel, generator))
+    return rc
+
+
+def check_pair(root, jar, src_rel, smali_rel, generator):
+    label = src_rel.split("switcher/patches/")[-1].rstrip("/")
+    if label.endswith("/src"):
+        label = label[:-4]
+    src = os.path.join(root, src_rel)
+    committed = smali_signatures(os.path.join(root, smali_rel))
     if not committed:
-        print(f"dt2s smali: no .smali files under {SMALI}")
+        print(f"{label} smali: no .smali files under {smali_rel}")
         return 1
 
     with tempfile.TemporaryDirectory() as tmp:
         files = sorted(glob.glob(os.path.join(src, "**", "*.java"), recursive=True))
         if not files:
-            print(f"dt2s smali: no .java files under {SRC}")
+            print(f"{label} smali: no .java files under {src_rel}")
             return 1
         r = subprocess.run([javac(), "--release", "17", "-cp", jar, "-d", tmp] + files,
                            capture_output=True, text=True)
         if r.returncode != 0:
-            print("dt2s smali: the source does not compile:\n" + r.stderr.strip()[:2000])
+            print(f"{label} smali: the source does not compile:\n" + r.stderr.strip()[:2000])
             return 1
         fresh = source_signatures(tmp)
 
@@ -187,14 +201,14 @@ def main():
             problems.append(f"{desc}: field {name} is in the smali and not in the source")
 
     if problems:
-        print(f"dt2s smali: {len(problems)} difference(s) from dt2s/src - regenerate with "
-              f"dt2s/build.sh (javac, then d8, then apktool):")
+        print(f"{label} smali: {len(problems)} difference(s) from {src_rel} - regenerate with "
+              f"{generator} (javac, then d8, then apktool):")
         for p in problems:
             print("  " + p)
         return 1
     classes = len(fresh)
-    print(f"dt2s smali: {classes} class(es), {sum(len(m) for _, m, _ in fresh.values())} method "
-          f"signature(s) agree with dt2s/src (signatures only: method bodies are not compared)")
+    print(f"{label} smali: {classes} class(es), {sum(len(m) for _, m, _ in fresh.values())} method "
+          f"signature(s) agree with {src_rel} (signatures only: method bodies are not compared)")
     return 0
 
 

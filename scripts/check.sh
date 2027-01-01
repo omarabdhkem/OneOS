@@ -143,11 +143,11 @@ if [ "$mode" = app-tests ]; then
         rm -f "$log"
         exit "$rc"
     fi
-    step "dt2s smali: the committed helper is still what dt2s/src compiles to"
+    step "generated smali: every committed smali tree is still what its source compiles to"
     # A skip (exit 2) is named and does not fail the run: the toolchain this needs is the same one
     # the tests above just used, so a skip here means something the output already said out loud.
     rc=0
-    python3 scripts/check-dt2s-smali.py || rc=$?
+    python3 scripts/check-generated-smali.py || rc=$?
     case "$rc" in
         0) ;;
         2) printf '  skipped, and the line above says why\n' ;;
