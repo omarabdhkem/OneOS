@@ -5,6 +5,11 @@ Since 0.4.41 the set files are downloaded, not packed: a manifest's file is eith
 assets/oneos/files/<sha256> (checked by hash and size) or listed in assets/oneos/files/remote.txt
 with an index size within root's receive limit (AppAssets: packed, otherwise on the download list;
 the downloads are hashed by SetDownloader and root when staged). The session scripts are always packed.
+
+Who runs it: the APK build itself - app-android/app/build.gradle.kts runs it on the packaged APK,
+and scripts/test-staging-apk.py tests the check itself. A person can also point it at any APK. Not a
+step in scripts/check.sh: there is no APK until Gradle has built one, and the gate runs without the
+Android toolchain.
 """
 import hashlib
 import re

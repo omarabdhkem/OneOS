@@ -10,6 +10,10 @@
 
 Usage: check-dex.py <jar> [...]   (needs dexdump from the SDK build-tools)
 Exits 1 and lists the methods if anything is found.
+
+Who runs it: scripts/make-overlays.sh (eight call sites, on each jar it has just patched) and
+scripts/samsung-camera/repatch-*.sh. It is not a step in scripts/check.sh, and cannot be: it needs
+a jar a build produced and the SDK's dexdump, and check.sh runs anywhere with neither.
 """
 import glob, os, re, subprocess, sys, tempfile, zipfile, zlib
 

@@ -9,6 +9,8 @@ camera worker and no sound effects, and the switch log showed "full: inaccessibl
 Follows the shell's quoting: single quotes, double quotes, $( ... ) nesting (also inside double quotes), backslash
 escapes, comments, and here-documents (skipped). Usage: check-quoted-comments.py <script>...  Exit 1 on findings.
 """
+import glob
+import os
 import re
 import sys
 
@@ -114,13 +116,27 @@ def check_sq_scripts(path):
     return out
 
 
+# No arguments means the session scripts, the same scope as check-shell.py. Run with no arguments
+# this used to read nothing and exit 0, which is the shape of a gate that is not looking: a step
+# that silently checks zero files passes every time.
+def default_paths():
+    here = os.path.dirname(os.path.abspath(__file__))
+    return [os.path.normpath(p) for p in sorted(glob.glob(os.path.join(here, '..', 'switcher', 'assets', '*.sh'))) + [
+        os.path.join(here, '..', 'app-android', 'app', 'src', 'full', 'assets', 'root', 'oneos_root.sh')]]
+
+
+paths = sys.argv[1:] or default_paths()
+if not paths:
+    sys.exit("check-quoted-comments: no scripts to read")
 bad = 0
-for p in sys.argv[1:]:
+for p in paths:
     for n, err in check_sq_scripts(p):
         print(f"{p}:{n}: the sh -c '...' script starting here does not parse on its own: {err[:120]}")
         bad += 1
-for p in sys.argv[1:]:
+for p in paths:
     for n, text in check(p):
         print(f'{p}:{n}: bare " in a "#" line inside a double-quoted string: {text[:120]}')
         bad += 1
-sys.exit(1 if bad else 0)
+if bad:
+    sys.exit(1)
+print(f"{len(paths)} scripts read: no bare quote in a # line inside a double-quoted string")

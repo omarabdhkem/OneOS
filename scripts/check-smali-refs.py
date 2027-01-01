@@ -1,4 +1,13 @@
-"""Every method/field reference to a class defined in this smali tree must resolve in it (or its supers/interfaces outside it)."""
+"""Every method/field reference to a class defined in this smali tree must resolve in it (or its supers/interfaces outside it).
+
+Who runs it: nobody in this tree, and nothing in scripts/check.sh. It is written for a full
+decompiled smali tree from a build, where the superclasses are in the tree too.
+
+What it can say on a fragment tree, such as the files in switcher/patches: almost nothing. A member
+reached through a superclass that is not in the tree counts as resolved, so an invoke-static of a
+method that does not exist on a class the tree defines is still reported as 0 unresolved. Only
+invoke-direct and <init> are resolved strictly. Do not read its green as coverage of the patches.
+Usage: check-smali-refs.py <smali-root>"""
 import os, re, sys
 root = sys.argv[1]
 classes = {}

@@ -3,7 +3,11 @@
 jar defines (dexdump -d). Catches a patcher overwriting or renaming another's helper:
 the eleventh OriginOS CN run's zygote died on NoSuchMethodError
 (OneOSVivoFeatures.listed, replaced by another helper of the same name).
-Usage: check-oneos-refs.py <dexdump> <jar> [...]   (exit 1 when one is missing)"""
+Usage: check-oneos-refs.py <dexdump> <jar> [...]   (exit 1 when one is missing)
+
+Who runs it: scripts/make-overlays.sh:2676 and scripts/make-a16-set.sh:283, on the jars a patch run
+produced. Not a step in scripts/check.sh for the same reason as check-dex.py: it needs dexdump and
+a built jar, and the gate runs where neither exists."""
 import os, re, subprocess, sys, tempfile, zipfile, zlib
 
 INV = re.compile(r"invoke-\w+(?:/range)? \{[^}]*\}, (L[^;]+;)\.([^:]+):(\([^)]*\)\S+)")
