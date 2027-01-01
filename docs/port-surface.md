@@ -206,6 +206,45 @@ In the order a person would hit them:
    stops any stranger from building the app at all until it is vendored, replaced or
    republished. This one is a policy decision, not a port task, and it is open.
 
+## Guest scope: the two ends, and what each one moves
+
+The map above says the estimate needs one more number and does not supply it. This section is that
+number, as a range with the assumption behind each end rather than a figure.
+
+**Assumption A - the guest is a One UI image.** The repo ships 21 systems (`Images.kt`, 21 `ID_*`
+constants) and exactly one of them is One UI 9.5: `ID_ONEUI95 = "oneui95-s948b"` (`Images.kt:150`,
+the S26 Ultra build). Under A the guest side does not change at all: the One UI 9.5 `PackageSet`s
+stay, the three `patches/samsung_*.py` patchers stay (they exist so a One UI guest runs on a Samsung
+host's kernel and composer), `KnoxProviderStub` and the EDM stub stay (eight app files reference
+one or the other, and the stub's own comment at `KnoxProviderStub.kt:10-13` names the failure without
+them: "Failed to find provider com.sec.knox.provider2" and "no SMS and no VoLTE"), and
+`samsung.shell_payload.img` stays. **The port is host-only work:** the nine host functions of
+`aosp.sh`, a `PhoneProfile`, the `CompatEvaluator` block, and the build-time dependency.
+
+**Assumption B - the guest is a GSI.** Eighteen of the twenty-one images are not One UI (ColorOS 17,
+Pixel 11, HyperOS, Nothing OS, OxygenOS, OriginOS, LineageOS, PixelOS, Evolution X, Hello UI,
+Android 18 GSI). Under B the guest-side Samsung surface goes: the One UI package sets, the three
+patchers, the Knox and EDM stubs, the shell payload. What arrives in its place is the uncounted part:
+the overlays, RROs and patchers in `switcher/` exist to shape **One UI's** framework, and a GSI guest
+has a different one, so each has to be re-derived rather than kept. Nothing in this repo counts that
+surface today.
+
+**So the estimate is: host work (the same at both ends) plus a guest-side term that is zero under A
+and unknown under B.** The range is bounded at the bottom by A and at the top by "every overlay and
+patcher that names a One UI framework class must be re-derived". That upper number is the one to
+count next, and it is countable the same way as the rest of this map - `rg` for the framework classes
+the overlays and patchers reference.
+
+**What does not move with guest scope, and is worth saying because it looks like it should:** the
+SESL volume. 91 `.kt` and 81 `.xml` files reference SESL/One UI, and 17 `sesl*` view APIs are called
+from 10 Kotlin files (C2). None of that changes under B, because it is the **app's** UI compiled into
+the APK - it renders on a Pixel exactly as on a Galaxy, as C2 says. A GSI guest changes what the
+guest's framework is; it does not change what the app draws with.
+
+Counts here were taken against `main` at `0ed70c3` (2027-01-01). The counts above the section were
+taken at `bde5a6c`, and two have moved since: `PackageSet` values are 19 now, not 18. The rest still
+hold.
+
 ## What this map does not cover
 
 - No session has run on a non-Samsung host, and none can be run here: there is no phone and
