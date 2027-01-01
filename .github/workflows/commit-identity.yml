@@ -1,0 +1,37 @@
+name: Commit identity
+
+# Every commit meant to count toward the account carries one address that is on
+# it, and lands on the default branch. This fails the first and warns about the
+# second. It runs first because it is the cheapest check here, and because a
+# build that goes green while its commits count for nobody is the failure this
+# check exists to stop.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    name: every commit in the range carries an accepted address
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The check reads history. A shallow clone cannot say what is being
+          # pushed, and the script refuses rather than passing by not looking.
+          fetch-depth: 0
+
+      - name: commit identity
+        env:
+          # On a push the range is what this push added. On a pull request the
+          # value is empty or all zeroes and the script falls back to
+          # origin/$GITHUB_BASE_REF, which is what CI sets for a pull request.
+          COMMIT_IDENTITY_BASE: ${{ github.event.before }}
+        run: |
+          case "$COMMIT_IDENTITY_BASE" in
+            ''|0000000000000000000000000000000000000000) unset COMMIT_IDENTITY_BASE ;;
+          esac
+          python3 scripts/check-commit-identity.py
