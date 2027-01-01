@@ -10,14 +10,18 @@ A helper that is stale or hand-edited there is a crash on a phone, not in a test
 
 What this compares, per class: the class descriptor, the superclass, and the exact set of method
 and field signatures on both sides. What it does not compare: the instructions inside a method
-body. Doing that needs the dex to be disassembled again, which needs apktool; this runs on the JDK
-and the Android SDK that `--app-tests` already requires, and it says so in its output rather than
-implying more.
+body. Doing that needs the dex disassembled again, which needs apktool - and apktool is not fetched
+by anything here either: the generators expect it at `mysticgsi/tools/apktool/apktool.jar` (a sibling
+checkout that is not part of this repository) or at `$APKTOOL`. So on a machine without it neither
+the generator nor this check can turn a dex back into smali, and a hand edit inside an existing
+method is unchecked. That is a trade rather than an impossibility: with `APKTOOL` set, the bodies
+could be compared, and until someone develops that against a real jar this check says only what it
+can see.
 
 Missing toolchain is a named skip, printed, not a silent pass: with no JDK or no android.jar the
 check cannot say anything, and the output has to show that it said nothing.
 
-Usage: scripts/check-dt2s-smali.py [--root DIR]
+Usage: scripts/check-generated-smali.py [--root DIR]
 Exit 0 when the two agree, 1 when they do not, 2 on a skip with the reason named.
 
 Who runs it: scripts/check.sh --app-tests, after the Kotlin suite.
