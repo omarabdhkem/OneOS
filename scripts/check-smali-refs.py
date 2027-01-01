@@ -46,6 +46,7 @@ def has(cls, member, field, seen=None):
     if sup and has(sup, member, field, seen): return True
     return any(has(i, member, field, seen) for i in ifs) and not field or any(has(i, member, field, seen) for i in ifs)
 bad = set()
+unverified = []                       # the references the blind spot actually covers, not just a count
 refs = 0
 for cls, (_, _, _, _, t) in classes.items():
     for line in t.split("\n"):
@@ -63,12 +64,23 @@ for cls, (_, _, _, _, t) in classes.items():
             if member not in classes[tcls][2]:
                 bad.add(f"{cls} -> {tcls}->{member} (direct)")
             continue
-        if not has(tcls, member, field):
+        before = blind[0]
+        ok = has(tcls, member, field)
+        if ok and blind[0] > before:
+            # Resolved only because the superclass is outside this tree. Print the reference, not
+            # just the count: a reader can check one line, and "1 unverified" on its own reads as
+            # noise right up until a real regression lands in exactly that shape.
+            unverified.append(f"{cls} -> {tcls}->{member}")
+        if not ok:
             bad.add(f"{cls} -> {tcls}->{member}")
 for b in sorted(bad): print(b)
 print(f"{len(classes)} classes read, {refs} references into this tree, {blind[0]} of them resolved "
       f"only through a class outside it and therefore unverified: those are the blind spot, and a "
       f"partial tree has more of them than a full decompile does", file=sys.stderr)
+for u in unverified[:10]:
+    print(f"unverified (superclass outside the tree): {u}", file=sys.stderr)
+if len(unverified) > 10:
+    print(f"... and {len(unverified) - 10} more unverified", file=sys.stderr)
 print(f"{len(bad)} unresolved", file=sys.stderr)
 # Exit non-zero on findings: without this the check printed them and returned 0, which a gate
 # reads as a pass. A check whose exit code does not move is the same as no check.
