@@ -62,3 +62,15 @@ jobs:
       - name: gradlew test, the three modules that have tests
         working-directory: app-android
         run: ./gradlew --no-daemon --stacktrace :core:model:test :core:safety:test :core:root:test
+
+      # The assertion text and the full stack live in the XML. The log keeps only
+      # what testLogging prints (app-android/build.gradle.kts), and a runner's log
+      # is the first thing lost when a job is re-run or expires; the artifact is
+      # what makes a failure readable a day later.
+      - name: test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: app-android/**/build/test-results/**/*.xml
+          if-no-files-found: ignore
