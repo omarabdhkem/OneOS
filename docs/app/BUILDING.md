@@ -7,47 +7,85 @@ GitHub token is needed".
 
 ## 1. `compileSdk` 37.0 and the platform's package metadata
 
-`app-android/app/build.gradle.kts` asks for `compileSdk { version = release(37) }`,
-so the build needs `platforms;android-37.0` installed. Install it with the SDK
-manager from current `cmdline-tools`:
+`app-android/app/build.gradle.kts` asks for `compileSdk { version = release(37) }` (line 526),
+so the build needs the platform whose package id is `platforms;android-37.0`.
 
-    sdkmanager --sdk_root="$ANDROID_HOME" \
-      "platforms;android-37.0" "build-tools;37.0.0"
+### It is in both repository index files
 
-Both packages are in Google's repository index: `repository2-3.xml` and
-`repository2-4.xml` carry the same platform set, every platform from android-2
-through android-37.2. Current `cmdline-tools` lists them, so this normally just
-works. JDK 21 is required (AGP 9.4.1, Kotlin 2.4.21, `jvmToolchain(21)`).
+Fetched from `https://dl.google.com/android/repository/` on 2027-01-01:
 
-If you install the platform by hand instead, by unzipping `platform-37.0_r02.zip`,
-the `package.xml` you write has to declare `<api-level>37</api-level>` as an
-integer. The shape Google's index uses for this package, `<api-level>37.0</api-level>`
-with `<extension-level>22</extension-level>` and `<base-extension>true</base-extension>`,
-is rejected by the SDK parser inside AGP 9.4.1:
+- `repository2-3.xml`, line 591: `<remotePackage path="platforms;android-37.0">`
+- `repository2-4.xml`, line 605: the same element.
+
+Both files list 61 `platforms;android-*` paths, and the two lists are identical: `android-2`
+through `android-37.2`, plus the 37.2 betas, `android-38.0-beta1`/`-beta2` and the canaries.
+`build-tools;37.0.0` is in both. So a current `sdkmanager` installs the platform from either
+index:
+
+    sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-37.0"
+
+Nothing in the tree pins build-tools: `grep -rn buildToolsVersion --include=*.kts` has no
+match, so AGP chooses. An earlier cut of this note put `build-tools;37.0.0` in that command
+as though the project required it; the package exists, the requirement does not.
+
+JDK 21 is the toolchain: `jvmToolchain(libs.versions.jvmToolchain.get().toInt())` in all six
+module build files, with `jvmToolchain = "21"` at `gradle/libs.versions.toml:5`.
+
+### Installing the platform by hand
+
+The index entry declares this shape, quoted from `repository2-4.xml`:
+
+    <api-level>37.0</api-level>
+    <extension-level>22</extension-level>
+    <base-extension>true</base-extension>
+    ...
+    <uses-license ref="android-sdk-license"/>
+
+and points at `platform-37.0_r02.zip`, 67281901 bytes, sha1
+`ed8ebf7f8822a4de5686d427f237d2fa30ff7410` (the downloaded file matches that hash). The zip
+carries no `package.xml`:
+
+    $ unzip -l platform-37.0_r02.zip | grep package.xml
+    (no match)
+
+so a hand install has to write one. The zip's own `source.properties`
+(`unzip -p platform-37.0_r02.zip android-37.0/source.properties`) says:
+
+    Pkg.Desc=Android SDK Platform 17
+    Platform.Version=17
+    AndroidVersion.ApiLevel=37.0
+    AndroidVersion.ExtensionLevel=22
+    Platform.MinToolsRev=22
+
+The first two disagree with the rest of the file. That is Google's own inconsistency, not a
+transcription error here.
+
+### What a hand-written `package.xml` has to say
+
+Observed on 2027-01-01 in a hand-install attempt against AGP 9.4.1, recorded with its date
+because it was not re-run for this cut: the SDK parser inside AGP reads the file with a
+stricter schema than the index uses. Given the index's own shape, it printed
 
     Warning: SDK processing. package.xml parsing problem. Not a number: 37.0
     Warning: SDK processing. package.xml parsing problem. unexpected element (uri:"", local:"extension-level").
     Warning: SDK processing. package.xml parsing problem. unexpected element (uri:"", local:"base-extension").
 
-A `<uses-license ref="android-sdk-license"/>` with no inline `<license>` block
-adds `Undefined ID "android-sdk-license"`, and the platform directory name has
-to match the declared `path` exactly (`platforms/android-37.0`; a symlink from
-another name gives `Observed package id ... in inconsistent location`). Any of
-these and the build stops with:
+With `<api-level>37</api-level>` as an integer, no `extension-level`/`base-extension`
+elements, a `<license id="android-sdk-license" type="text">` element in the same file so the
+`uses-license` ref resolves, and the directory named exactly as the declared `path`
+(`platforms/android-37.0`), the platform registered and the build ran. A bare
+`<uses-license ref="android-sdk-license"/>` with no license element produced `Undefined ID
+"android-sdk-license"`, and a symlink from another directory name produced `Observed package
+id ... in inconsistent location`. Any of these and the build stops with:
 
     Failed to find target with hash string 'android-37.0' in: <sdk>
 
-The zip's own `source.properties` also ships stale values (`Pkg.Desc=Android SDK
-Platform 17`, `Platform.Version=17`) that do not match its
-`AndroidVersion.ApiLevel=37.0`. They are harmless.
-
-An earlier version of this note said `platforms;android-37.0` was published only
-in `repository2-4.xml` and that `repository2-3.xml` stopped at android-36. That
-was wrong: both files carry the package (`repository2-3.xml` at line 591) and
-both list the same platform set. If you read that version, ignore it - an SDK
-manager reading `repository2-3.xml` installs 37.0 fine, so the advice it gave
-sent you looking for a tool upgrade you do not need, away from your actual
-failure.
+An earlier version of this note said `platforms;android-37.0` was published only in
+`repository2-4.xml` and that `repository2-3.xml` stopped at android-36. That was wrong: the
+element is at line 591 of `repository2-3.xml` today, and both files carry the same 61 platform
+paths. The mistake sent a reader looking for a tool upgrade they did not need, away from the
+actual failure, which is why this section now quotes the line instead of asserting what a
+file says.
 
 ## 2. `oneui-design` comes from GitHub Packages, not Maven Central
 

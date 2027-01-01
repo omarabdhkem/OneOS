@@ -1,0 +1,22 @@
+name: Shell definitions
+
+# Shell has no declarations, so a function definition is an assignment and the
+# last one wins. In a sourced file that means a second definition kills the
+# first before any code runs. This refuses that, and refuses a caller that
+# redefines a sourced profile's function without a `type` guard.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  definitions:
+    name: the last definition of a function is the intended one
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shell definitions
+        run: python3 scripts/check-shell-definitions.py

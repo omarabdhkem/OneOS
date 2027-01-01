@@ -535,7 +535,7 @@ shared debug key, keeping the root grant. Keep an offline copy of the key.
 R8 is off (`isMinifyEnabled = false`), so the release has the same code as
 the debug build; SESL and dexlib2 use reflection that shrinking could break.
 
-Versions (`gradle/libs.versions.toml`): Gradle 9.5.0 (wrapper), AGP 9.3.3,
+Versions (`gradle/libs.versions.toml`): Gradle 9.8.0 (wrapper), AGP 9.4.1,
 Kotlin 2.4.21 for every module (AGP's built-in Kotlin picks up the same KGP),
 `compileSdk release(37)`, `targetSdk 36`, `minSdk 31`, JVM target 21. SESL:
 `io.github.oneuiproject.sesl:{core 1.3.0, appcompat 1.4.0, material 1.5.0,

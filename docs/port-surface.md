@@ -1,0 +1,215 @@
+# The port surface: what a non-Samsung host has to change
+
+Written 2027-01-01 against `main` at `bde5a6c660728735d62d66576cdf907e21b6aac8`. Every claim
+below is either a quoted line from that tree or a count from a command whose output is
+named. Nothing here is a summary of another document; where a document already holds the
+same fact, it is cited so the two can be read together.
+
+This is not a plan and it is not an estimate. It is the list of Samsung-specific surfaces
+the two layers actually depend on, so that an estimate has something to count.
+
+## The four classes
+
+- **Device check** — code that reads a host fact (a property, a model number, a service
+  name, a file on the phone) and decides, refuses or branches on it. A port replaces the
+  fact, not the code path.
+- **Framework API** — a call into, or a parse of, something that only the One UI system
+  provides: its binder interfaces, its system apps, its dex, its policy. A port needs an
+  equivalent for that host, or the feature is lost.
+- **Theme / attribute dependency** — the UI reads SESL resources, attributes, style
+  parents and view APIs. These are a *library* (Maven artifacts), not the device; a port
+  keeps them, and they work on any host because they are compiled into the APK.
+- **Build-time dependency** — the build cannot resolve, compile or package without a
+  Samsung-published artifact. Nothing on the phone changes this.
+
+## Counts, so the size is visible
+
+| Measure | Value | Command |
+| --- | --- | --- |
+| `switcher/assets/oneos_switch.sh` | 8122 lines, 168 lines mentioning Samsung, 70 mentioning OneUI | `wc -l`, `grep -ci` |
+| `switcher/assets/guest_prepare.sh` | 14036 lines, 452 / 223 | same |
+| `switcher/assets/guest_start.sh` | 4858 lines, 61 / 21 | same |
+| `switcher/assets/guest_props.sh` | 3170 lines, 56 / 26 | same |
+| `switcher/assets/return_to_oneui.sh` | 1693 lines, 19 / 5 | same |
+| Distinct `vendor.samsung.*` names across `switcher/assets/*.sh` | 14 | `grep -oh 'vendor\.samsung\.[a-zA-Z0-9._-]*'` |
+| `chcon` call sites in `oneos_switch.sh` | 16 | `grep -c chcon` |
+| Checked-in host binder tables | 9 files (`patches/host_{installd,installd_95,installd_a16,camera,camera_oneui8,camera_oneui85,camera_oneui95,oemnetd,oemnetd_95}.txt`) | `ls patches/host_*` |
+| Samsung-specific guest patchers | 3 (`patches/samsung_highspeed_surfaces.py`, `samsung_backlight_curve.py`, `samsung_no_knoxguard30.py`) | `ls patches/samsung_*.py` |
+| App files that reference SESL / One UI | 91 `.kt` and 81 `.xml` files | `rg -l -i 'sesl\|oneuiproject\|oneui'` |
+| Distinct `sesl*` view APIs the app calls | 17 | `rg -o 'sesl[A-Z][A-Za-z]*'` |
+| Samsung model profiles | 84 `PhoneProfile` declarations, every one keyed `modelPrefix = "SM-…"` (or `SC-…`) | `grep -c 'PhoneProfile('` |
+| Guest systems the app ships | 21 `ImageRef` entries, one of them One UI 9.5; three One UI package sets (`ONEUI95`, `ONEUI95_F8`, `ONEUI95_A16`) | `grep -c 'name = "' Images.kt` |
+
+## Layer A: the host system
+
+The switch runs on the phone's own system and takes it over. Every fact it needs from that
+system is a host fact; `switcher/hosts/README.md` is the contract (13 `host_*` functions).
+Today that contract is One UI's code moved, not written: `switcher/hosts/README.md` says
+"**None of the ten conforms yet:** the count that matters is 0 of 10", and the switch says
+so itself at `oneos_switch.sh:1815`: "Everything above is the One UI host: Samsung's service
+names, Samsung's watchdog, Samsung's return."
+
+| Surface | Where, quoted | Class | What a non-Samsung host needs |
+| --- | --- | --- | --- |
+| The branch marker: a phone without `ro.build.version.oneui` is not One UI | `oneos_switch.sh:1837`: `if [ -z "$(getprop ro.build.version.oneui 2>/dev/null)" ]; then` | device check | Already handled: it stages `aosp.sh` and refuses unless `host_profile_ready` passes. The property is the whole branch. |
+| Init services to stop: `zygote`, `zygote_secondary`, `surfaceflinger`, plus `bootanim`, `audioserver`, `dumpstate`/`bugreport`, `perfsdkserver` | `host_ui_stop` (`oneos_switch.sh:1721`), `host_ui_keep_stopped` (`:81`) — the keeper's loop runs `setprop ctl.stop zygote` … `surfaceflinger` … `perfsdkserver` | framework API (init service names) | The names exist on AOSP too, but the *set* is One UI's: `zygote_secondary` and `perfsdkserver` are Samsung services. `aosp.sh:82` writes `host_ui_stop` for the AOSP names and `aosp.sh:104` leaves the keeper open. |
+| Watchdog nodes the host's `system_server` holds | `host_watchdogs_record` (`:45`): reads `/proc/<pid>/fd/*` for `/dev/watchdog*`/`/dev/softdog*`, then adds "a watchdog node of group system (1000)", because "Samsung's ueventd gives its software watchdog to the system group" | framework API + device check | AOSP hosts usually hand `/dev/watchdog` to `watchdogd`; the group-1000 rule is Samsung's ueventd. `aosp.sh:237` writes `host_watchdogs`; the group rule stays as a fallback. |
+| RescueParty's property area | `host_rescue_guard` (`:1483`): `set_prop persist.sys.disable_rescue true`, `sys.rescue_boot_count 0`, `crashrecovery.rescue_boot_count 0`, with the comment "The property area is One UI's" | framework API (property store) | The property names are AOSP's; the comment is about where they are written (`set_prop` writes through One UI's property area). `aosp.sh:118`. |
+| SELinux: permissive for the session, 16 `chcon` relabels | `host_selinux_permissive` (`:1327`): `setenforce 0`; the 16 sites relabel to `vendor_configs_file`, `vendor_file`, `system_data_file`, `app_data_file`, `input_device` | framework API (policy) | The labels are AOSP's, so the sites are portable; the *policy* is the host's, and a guest userspace is unlabelled for it either way. `hosts/README.md` already records this as "a `host_relabel <path> <purpose>` the 16 sites call, which is a refactor of call sites, not a move". |
+| IMS: the guest has no `ImsService`, so One UI's `imsd` owns the modem's registration | `oneos_switch.sh:1334` onward: "The guest has no ImsService of its own … make sure `imsd` is up"; `setprop ctl.start imsd` | framework API (Samsung IMS) | No `imsd` on an AOSP host: calls and SMS in the guest lose the registration path this block exists for. `aosp.sh` has no function for it. |
+| Vendor HALs: `vendor.samsung.hardware.{hyper,power,bluetooth.audio,security.vaultkeeper,radio.channel,snap-V3}` | 14 distinct names in `switcher/assets/*.sh`; e.g. `oneos_switch.sh:1796` `init.svc.vendor.samsung.hardware.hyper-default`, `guest_prepare.sh:11603` `service check vendor.samsung.hardware.security.vaultkeeper.ISehVaultKeeper/default` | framework API (vendor HAL) | The guest is given these as shims (`host_hal_shims`); on another host the set is whatever that vendor registers. `aosp.sh:312` refuses with the command that lists them. |
+| Samsung system apps and libs the guest is lent | `guest_prepare.sh:1070` `SAMCAM_JNI="libDLInterface_aidl.camera.samsung.so libsnap_aidl.snap.samsung.so vendor.samsung.hardware.snap-V3-ndk.so …"`; `/system/priv-app/SamsungCamera`, `SamsungDeviceHealthManagerService`, `SamsungSmartSuggestions`, `libsamsungSoundbooster_plus*` | framework API (system app) | Absent on a non-Samsung host: the Samsung camera path and the sound-booster effects simply have no source. Not required for a session to run. |
+| Samsung private paths: `/system/lib64/sec_*`, `sec_efs`, `sec_ims_*`, `sec_touchscreen*` | `sec_efs` 17 hits, `sec_ims_bind` 9, `sec_touchscreen`/`2` 7 each across `switcher/assets/*.sh` | device check | `sec_touchscreen` is read from `input-port-associations.xml` (`guest_start.sh:500-507`), not assumed: "the ports come from the host's touch-to-display associations (`sec_touchscreen` = inner, `sec_touchscreen2` = cover), 147/148 when the file does not say". Other hosts name their touch devices differently; the fallback is Fold-specific. |
+| The host's display, cutout and status bar read out of One UI's dumps | `host_panel_size`, `host_statusbar_spec`, `host_cutout_holes` (display preflight, `oneos_switch.sh`) | framework API (dumpsys text) | The parse is of One UI's `dumpsys SurfaceFlinger`/`window` text. `aosp.sh:197/207/218` write all three; a different skin's dump text is the risk, not the concept. |
+| The host's installd, camera and oemnetd binder transaction tables | `switcher/patches/host_installd*.txt`, `host_camera*.txt`, `host_oemnetd*.txt` — 9 files, one per One UI release | framework API (binder codes) | Generated from the host's own `framework.jar` (`host_daemon_tables`, `ERAS.md`: "they are generated from the host's own `framework.jar` … so a bump is a regeneration, not a rewrite"). A non-Samsung host needs its own regeneration; the 9 checked-in tables are all One UI's. |
+| `/odm` unpacking and vendor overlays | `host_vendor_overlay`; `guest_prepare.sh:506-560` per `hosts/README.md` | framework API | `/odm` exists on any Treble device; what is unpacked and overlaid is One UI's content. |
+| Property snapshot and restore of everything the session changes | `guest_props.sh` `store-on` / `restore-persist` (3170 lines, 56 Samsung mentions) | framework API (property store) | The mechanism is generic; the property *list* is One UI's. |
+| CSC, carrier and Knox policy | `OneOSCsc.dex`, `OneOSEdmStub.dex` (Knox `edmnativehelper` stand-in), `com.sec.knox.provider2` (`guest/KnoxProviderStub.kt:10-12`), `samsung_no_knoxguard30.py` | framework API | All three exist to satisfy One UI services asking Samsung's own services. On a non-Samsung host they are inert; the guest side still needs them while the *guest* is One UI. |
+
+## Layer B: the session scripts and the seam
+
+`switcher/hosts/` is the generalisation that already exists: `README.md` (the 13-function
+contract), `ERAS.md` (the Android-version axis), `MATRIX.md` (brand × version), `aosp.sh`
+(the second profile), `probe.sh`, `TESTER-RUNBOOK.md`.
+
+Status, from `MATRIX.md`'s own table: "AOSP-close: Pixel, Motorola, Nokia/HMD, Sony, Nothing
+— `aosp.sh` — 4 of 13 functions written, 9 named open questions", and "Xiaomi, HyperOS — empty
+— everything: HAL names, props, display, watchdog"; the same "everything" row for
+Oppo/OnePlus and vivo.
+
+So the session layer's Samsung surface is not a surprise list; it is the 9 open functions,
+each of which already prints the command that answers it (`aosp.sh` "refuse with the
+command, do not invent a default", AGENTS.md). The load-bearing detail for a port estimate
+is that the 9 are *host data*, not code: nothing in `oneos_switch.sh` needs rewriting to run
+on a Pixel, and `aosp.sh` proves it by loading in the same sequence.
+
+Two surfaces sit outside that seam and are worth naming because they are not functions:
+
+- The **staged-script lists**: a new session script reaches a phone only through
+  `app/build.gradle.kts` `sessionScripts`, `oneos_root.sh`'s `SCRIPTS` (line 167, a single
+  line naming ~50 files) and a source point. `aosp.sh` is already in both.
+- The **guest-side patchers**: 162 Python patchers in `switcher/patches/`, of which 3 are
+  Samsung-specific, and the per-release host tables above.
+
+Two orderings in the seam as it stands, read from the tree and not run:
+
+- `switcher/hosts/aosp.sh` defines `host_return_preconditions` twice: a working body at
+  `:172`, and an open-question stub at `:317` (`host_open_question "what must be true before
+  the return may start on this host"`). In a sourced file the last definition wins, so the
+  body at `:172` never runs.
+- `switcher/assets/return_to_oneui.sh` sources the profile at `:36`, then on the in-place
+  path defines the One UI `host_return_preconditions` body at `:769` and calls it at `:787`.
+  That definition comes after the source, so on a non-One UI host the One UI body is the one
+  that runs — the reverse of the comment above it ("a host that is not One UI replaces this
+  body, not the sequence around it"). It fails safe: the body greps the baseline for One
+  UI's vold and sets `MODE=reboot`, so nothing is half-restored. But the profile's body is
+  not reached.
+
+Both are line orderings in the return path, which is the one place a wrong answer costs
+someone their phone. They are named here because the port estimate should count them.
+
+## Layer C: the app
+
+### C1. Build-time dependencies
+
+| Surface | Where | Class | Effect on a port |
+| --- | --- | --- | --- |
+| SESL9 AndroidX fork, 17 artifacts | `app-android/gradle/libs.versions.toml:19-35` (`sesl.androidx.core:core 1.19.0+1.0.29-sesl9+rev0`, `sesl.com.google.android.material:material 1.14.0+1.0.47-sesl9+rev0`, …), wired as `libs.bundles.sesl9` at `app/build.gradle.kts:927` | build-time | None for the device: these are libraries. The build needs Maven Central. |
+| One UI design library `io.github.tribalfs:oneui-design:0.9.13+oneui8` | `libs.versions.toml:6,14`; `app/build.gradle.kts:929`; repository `maven("https://maven.pkg.github.com/tribalfs/*")` in `settings.gradle.kts` | build-time | The gate already documented in `docs/app/BUILDING.md` §2: GitHub Packages needs a token for every read. This is the one build-time dependency that stops a stranger, and it is the open policy decision, not a port question. |
+| One UI icons `io.github.oneuiproject:icons 1.1.0` | `libs.versions.toml:15`; `app/build.gradle.kts:934` | build-time | Library; Maven Central. |
+| Stock AndroidX/Material excluded so SESL's same-package copies win | `app/build.gradle.kts:900-918` (18 `exclude(group = …)` lines, stock AndroidX and `com.google.android.material`) | build-time | Library-level; unchanged by the host. |
+| `smali-dexlib2 3.0.10` | `libs.versions.toml:10` | build-time | Used to read One UI's dex at runtime (C4). |
+
+### C2. Theme and attribute dependencies
+
+| Surface | Where | Class |
+| --- | --- | --- |
+| The app theme's parent is `OneUITheme` | `app/src/full/res/values/themes.xml:7`: `<style name="Theme.OneOS" parent="OneUITheme">` | theme/attribute |
+| 81 resource XMLs reference SESL/One UI attributes, styles, ids or drawables | `rg -l -i 'sesl\|oneui\|oneuiproject' -g '*.xml' app-android/app/src app-android/core app-android/guest/src` | theme/attribute |
+| 17 SESL view APIs called from 10 Kotlin files | `seslSetFadingEdgeEnabled` (10), `seslSetFadingEdgeColor` (8), `seslSetFadingEdgeWindowBottomAlignment` (4), `seslSetAllowTopFadingEdgeWithoutEdgeToEdge` (3), `seslForceBottomFadingEdgeClamped` (3), `seslGetCollapsedHeight` (2), and 11 once each | theme/attribute |
+| `SeslToolbarCompatibility` bridges the One UI 8 design wrapper to SESL9's floating toolbar | `app/src/main/kotlin/com/fahadali/oneos/ui/SeslToolbarCompatibility.kt:20` — uses `dev.oneuiproject.oneui.design.R.id.drawer_panel`, `com.google.android.material.oneui.floatingactioncontainer.FloatingToolbarLayout`, `seslSetDrawerMarginTop` | theme/attribute |
+| `androidx.reflect.DeviceInfo.isOneUI()` for the haptic tick | `app/src/full/kotlin/com/fahadali/oneos/ui/SystemsActivity.kt:302` | theme/attribute (SESL reflection helper) |
+
+None of this is a device check. The whole block compiles into the APK and renders on a Pixel
+exactly as on a Galaxy; it is listed because it is the largest *volume* of One UI coupling
+in the app and it is the cheapest to keep.
+
+### C3. Device checks
+
+These are the app's own gates, and they are where a non-Samsung host stops before anything
+else happens.
+
+| Surface | Where, quoted | Class |
+| --- | --- | --- |
+| "Not a Samsung phone" is a BLOCK | `CompatEvaluator.kt:76-80`: `if (!f.isSamsung) { out += Finding("not-samsung", Level.BLOCK, "Not a Samsung phone", "OneOS runs next to One UI, so it needs a Samsung phone …")` | device check |
+| `isSamsung` is brand or manufacturer | `DeviceFacts.kt:65`: `brand.equals("samsung", ignoreCase = true) \|\| manufacturer.equals("samsung", ignoreCase = true)` | device check |
+| One UI version comes from `ro.build.version.oneui` | `OneUiVersion.kt:4`; read at `FactProbe.kt:70`, `ReportSender.kt:85`; a phone without it is refused at `CompatEvaluator.kt:189` | device check |
+| A Samsung phone without One UI (a port, or LineageOS) is refused outright | `CustomRom.kt:38-44` (`R_PORT`, `R_NOT_ONE_UI`, `R_NOT_SAMSUNG`), refusals at `:115`, `:126`, `:133` | device check |
+| Model scope: Z Fold / Z Flip / S Ultra, or an explicit profile | `CompatEvaluator.kt:92` `if (f.isSamsung && !inScope(family, profile))`; `FormFactor.kt:31-34` regexes `^SM-F9\d{2}`, `^SM-F7\d{2}`, `^SM-S9\d8`, `^SM-S9\d{2}` | device check |
+| 84 per-phone profiles, keyed model prefix + codename + SoC | `Profiles.kt` (`modelPrefix = "SM-S948"`, `codename = "m3q"`, `socModel = "SM8850"`), `PhoneProfile.matches` requires all three | device check |
+| The same-Android-version rule | `Gates.kt:517-531`: the image's `sdk` must equal the host's, else a WARN (BLOCK at switch time) | device check |
+| Screen lock, root manager, free space, VoLTE-only carrier | `ScreenLock.kt`, `Root.kt`, `Space.kt`, `Carrier.kt` through `CompatEvaluator` | device check |
+
+The profile table is the part a port cannot reuse: every entry is a Samsung model, and
+`inScope` is the owner's flagship rule, not a capability test. A non-Samsung host has no
+`modelPrefix` to match, so it fails C3 at three places before the session scripts are
+reached — regardless of whether `aosp.sh` can finish a session.
+
+### C4. Framework APIs the app itself calls
+
+| Surface | Where | Class |
+| --- | --- | --- |
+| One UI's installd interface, read out of its own dex | `core/safety/…/HostInstalldTable.kt`: `STUB = "Landroid/os/IInstalld$Stub;"`, codes from `static final int TRANSACTION_<name>`, signatures from the proxy; the port of `scripts/host-installd-table.sh` | framework API |
+| The host's Samsung IMS app, copied into the guest for VoLTE | `SessionPrefs.kt:198` ("This phone's Samsung IMS app in the other system, for VoLTE and SMS over IMS"), `LaunchJob.kt:145` | framework API |
+| Knox `edmnativehelper` answered while the guest runs | `SessionPrefs.kt:211-218` ("Answer Knox's edmnativehelper … so a camera open is not 5 s late") | framework API |
+| CSC properties | `OneOSCsc.dex`, `core/model/Carrier.kt` (`CarrierRules`, VoLTE-only warning) | framework API + device check |
+| Samsung camera compat | `switcher/assets/samcam_oneui_compat.txt`, `OneOSCamOneUiCompat-*.jar`, `OneOSTabS9FeCamCompat.jar`, `switcher/patches/samsung_highspeed_surfaces.py` | framework API |
+| Root through `su` (KernelSU/Magisk/APatch) | `core/root/RootProbe`, `SuProbe`, `RootScript`, `oneos_root.sh` | not Samsung (root manager) |
+
+## Layer D: the guest
+
+The guest is where the port is easiest and the reason it is worth doing at all: the guest
+does not have to be Samsung. `Images.kt` ships 21 systems, one of them One UI 9.5
+(`Images.kt:650`, the Galaxy S26 Ultra build); the rest are ColorOS 17, Pixel 11, HyperOS, Nothing OS, OxygenOS, OriginOS, LineageOS, PixelOS,
+Evolution X, Hello UI and plain Android 18.
+
+Samsung-specific on the guest side:
+
+- The One UI 9.5 sets (`PackageSets.kt`: `ONEUI95`, `ONEUI95_F8`, `ONEUI95_A16`), which
+  carry `framework_patched_oneui95.jar`, `Fold8OneUI95Framework.apk`,
+  `SamsungDeviceHealthManagerService_patched.apk`, `samsung.shell_payload.img`,
+  `samsung.lifeguard_payload.img` and the rest — 18 `PackageSet` values in all.
+- The three Samsung patchers above, which exist so a *One UI* guest runs on a *Samsung*
+  host's kernel and composer.
+- `KnoxProviderStub` and the EDM stub, which answer One UI services asking for Samsung's
+  own providers (the stub's comment names the exact failure: "Failed to find provider
+  com.sec.knox.provider2 … no SMS and no VoLTE", `KnoxProviderStub.kt:10-12`).
+
+If the port's guest is a One UI image, these stay and the host is the only variable. If the
+guest is a GSI, they go.
+
+## What actually blocks a non-Samsung run today
+
+In the order a person would hit them:
+
+1. **The app refuses the phone** — `CompatEvaluator.kt:76-80` (BLOCK "Not a Samsung phone"),
+   then the model scope at `:92`, then `CustomRom`. Nothing downstream is reachable.
+2. **No profile, no image set** — `Profiles.kt` is keyed on Samsung model prefixes; a
+   non-Samsung host has no `PhoneProfile` and therefore no `ImageChoice`/`PackageSet`.
+3. **The host profile cannot finish a session** — `aosp.sh` answers 4 of the 13 functions
+   and `host_profile_ready` refuses the rest in the preflight. This is the designed
+   refusal, not a break.
+4. **The host data the 9 open functions need** — vendor HAL set, display dump format,
+   property names, daemon tables, input-port names, watchdog nodes, SELinux type set.
+   Each function prints the command that answers it.
+5. **The build-time gate** — `io.github.tribalfs:oneui-design` from GitHub Packages, which
+   stops any stranger from building the app at all until it is vendored, replaced or
+   republished. This one is a policy decision, not a port task, and it is open.
+
+## What this map does not cover
+
+- No session has run on a non-Samsung host, and none can be run here: there is no phone and
+  no emulator. Everything above is read from the tree and the live Google index.
+- The estimate needs one more number this map cannot supply: how much of the *guest* the
+  port keeps. A One UI guest keeps D1-D3; a GSI guest drops them and changes what the
+  overlays and patchers are for.
