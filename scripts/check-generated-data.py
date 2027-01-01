@@ -11,7 +11,13 @@ What this compares, without the generator's input:
 - every key in the tsv is a real profile model prefix (a key nothing ships is a row for a device that
   does not exist), in the same lower-case, no-"SM-", no-dashes form the guest uses;
 - every picture the tsv names is a member of the tarball, and the tarball has no member the tsv does
-  not name.
+  not name;
+What it deliberately does not compare: the two package-pin directories. `app-android/packages/` is
+what `app/build.gradle.kts` enforces; `app-android/core/model/src/test/resources/packages/` is a
+frozen fixture the model tests assert against, and it is not a copy of the app side. Seven of the
+thirty-three differ, and syncing them made `PackageSetsTest.fold8StableInheritsEverySharedPayloadAndGuard`
+fail - the fixture describes a stable set on purpose, and its guards file and its hashes agree with
+each other. Comparing the two directories would be a check built on a premise the tests deny.
 
 What it does not compare: the bytes. The tarball is written with fixed mode, mtime and owner, so it
 would be byte-stable, but the pictures it holds come from the external checkout and cannot be
@@ -66,8 +72,11 @@ def main():
         for p in problems:
             print("  " + p)
         return 1
-    print(f"{len(rows)} device rows and {len(members)} pictures agree with {len(keys)} profiles "
-          f"(keys and members only: the picture bytes come from a checkout this cannot re-derive)")
+    missing = len(keys - tsv_keys)
+    print(f"{len(rows)} device rows and {len(members)} pictures agree with {len(keys)} profiles. "
+          f"{missing} profile(s) have no row, which is the generator's rule: make-devpics.py skips a "
+          f"profile whose market name is in neither its catalog nor its MANUAL table. Keys and members "
+          f"only: the picture bytes come from a checkout this cannot re-derive")
     return 0
 
 
