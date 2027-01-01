@@ -314,7 +314,3 @@ host_hal_shims() {
         "service list | sed -n -E 's/^[0-9]+[[:space:]]+([^:]+):.*/\\1/p' | grep -v '^android\\.'"
 }
 
-host_return_preconditions() {
-    host_open_question "what must be true before the return may start on this host" \
-        "getprop init.svc.zygote; dumpsys SurfaceFlinger --display-id; cat /data/local/tmp/oneos/session.env (if a session ran)"
-}
