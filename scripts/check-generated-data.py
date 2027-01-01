@@ -76,7 +76,8 @@ def main():
     print(f"{len(rows)} device rows and {len(members)} pictures agree with {len(keys)} profiles. "
           f"{missing} profile(s) have no row, which is the generator's rule: make-devpics.py skips a "
           f"profile whose market name is in neither its catalog nor its MANUAL table. Keys and members "
-          f"only: the picture bytes come from a checkout this cannot re-derive")
+          f"only: the picture bytes come from a checkout this cannot re-derive, so the tarball's "
+          f"byte-stability (fixed mode, mtime and owner) is a property nobody has exercised")
     return 0
 
 
