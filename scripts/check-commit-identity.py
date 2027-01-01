@@ -19,14 +19,26 @@ noreply shape would accept `999999999+someone@users.noreply.github.com`, which
 is the right shape and on no account; only an exact list answers "is this
 address the owner's".
 
-What it accepts:
+What it accepts - four addresses, named rather than described, because the
+answer to "is this the owner's" is a list and not a shape:
 
-- the numeric noreply form of the account the work belongs to, which is the
-  address GitHub maps to an account id;
-- the account's verified addresses, for a machine whose git identity is a real
-  mail address;
+- `146740407+omarabdhkem@users.noreply.github.com` - the numeric noreply form
+  of the main account. Numeric because it is the account's id: a name can be
+  mistyped into somebody else's account and an id cannot.
+- `omarabdhkem@gmail.com` - a verified address on that account, for a machine
+  whose git identity is a real mail address.
+- `474404207@giza2.moe.edu.eg` - also verified on that account, and the
+  identity one of his machines actually carries.
+- `322923030+m7xdev@users.noreply.github.com` - the owner's second account.
+  Accepted, because a commit authored as it is attributed correctly; reported
+  as a warning, because it counts on that account and not the main one. A
+  mistake worth flagging is not a violation worth failing.
 - a bot's own `[bot]@users.noreply.github.com` address, because a bot cannot
   author as the owner and its own address is the correct attribution for it.
+
+This file is one copy, identical in every repository of his. One rule with one
+accepted set, so that a check cannot quietly stop matching its siblings: change
+it in all of them or in none.
 
 Everything else fails, including the plain `username@users.noreply.github.com`
 form: it names the account rather than its id, so it survives a rename and
@@ -105,6 +117,24 @@ def pick_base(repo: str) -> str | None:
     return None
 
 
+
+def pick_head(repo: str) -> str:
+    """The commit or ref whose commits are being checked.
+
+    `GITHUB_REF_NAME` is only usable when it names something git can resolve:
+    on a pull request it is `<number>/merge`, which is not a ref in the clone,
+    and using it made this check fail on every pull request it ever ran on. The
+    pull request's own branch is preferred, then the checkout.
+    """
+    head_ref = os.environ.get("GITHUB_HEAD_REF")
+    if head_ref and resolves(repo, f"origin/{head_ref}"):
+        return f"origin/{head_ref}"
+    name = os.environ.get("GITHUB_REF_NAME")
+    if name and resolves(repo, name):
+        return name
+    return "HEAD"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", help="commit or ref to diff from")
@@ -133,8 +163,11 @@ def main() -> int:
         )
         return 1
 
-    head = args.ref or os.environ.get("GITHUB_REF_NAME") or "HEAD"
-    log = git(repo, "log", "--format=%H%x1f%ae%x1f%an", f"{base}..{head}")
+    head = args.ref or pick_head(repo)
+    # Merge commits are not authored work: on a pull request the checked-out
+    # HEAD is GitHub's own merge commit, and its author is not the owner. The
+    # commits under review are the ones the branch carries.
+    log = git(repo, "log", "--no-merges", "--format=%H%x1f%ae%x1f%an", f"{base}..{head}")
     if log.returncode != 0:
         print(f"commit identity: cannot read {base}..{head}: {log.stderr.strip()}", file=sys.stderr)
         return 1
@@ -177,7 +210,14 @@ def main() -> int:
         )
         return 1
 
-    target = os.environ.get("GITHUB_REF_NAME") or args.ref
+    # The branch the commits are on, not the ref GitHub checked out: on a pull
+    # request `GITHUB_REF_NAME` is `<number>/merge`, which is not a branch and
+    # is not what the warning is about.
+    target = args.ref or os.environ.get("GITHUB_HEAD_REF")
+    if target is None:
+        name = os.environ.get("GITHUB_REF_NAME")
+        if name and resolves(repo, name):
+            target = name
     default = default_branch(repo)
     if target and default and target != default:
         print(
