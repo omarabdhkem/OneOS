@@ -70,6 +70,8 @@ shell_definitions() {
     python3 scripts/check-shell.py
     step "quoted comments: a # line inside a double-quoted string is not a comment"
     python3 scripts/check-quoted-comments.py
+    step "smali references: a call into a class the patches define reaches a method it has"
+    python3 scripts/check-smali-refs.py switcher/patches
 }
 
 if [ "$mode" = identity ]; then
