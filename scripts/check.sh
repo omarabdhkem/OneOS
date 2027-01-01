@@ -11,15 +11,17 @@
 # Usage:
 #   scripts/check.sh              identity, then the shell checks: the last
 #                                 definition of a function, every embedded sh -c
-#                                 body, and a # line inside a double-quoted string.
-#                                 All of them run anywhere, with no network and no
+#                                 body, a # line inside a double-quoted string, and
+#                                 every smali reference the patches make. All of
+#                                 them run anywhere, with no network and no
 #                                 toolchain.
 #   scripts/check.sh --identity   one step, for the workflow that shows it alone
 #   scripts/check.sh --shell
 #   scripts/check.sh --images     the mirror check: a network check, weekly and
 #                                 on demand, not on a pull request
-#   scripts/check.sh --app-tests  the Kotlin suite. Needs JDK 21 and the Android
-#                                 SDK, and refuses without CHECK_HAVE_ANDROID=1
+#   scripts/check.sh --app-tests  the Kotlin suite, then the dt2s smali against
+#                                 its source. Needs JDK 21 and the Android SDK,
+#                                 and refuses without CHECK_HAVE_ANDROID=1
 #
 # What this does not do: build the APK, sign anything, or reach the network
 # outside --images. Those belong to the workflows that have the credentials and
@@ -106,6 +108,16 @@ if [ "$mode" = app-tests ]; then
         exit 1
     fi
     ( cd app-android && ./gradlew --no-daemon --stacktrace :core:model:test :core:safety:test :core:root:test )
+    step "dt2s smali: the committed helper is still what dt2s/src compiles to"
+    # A skip (exit 2) is named and does not fail the run: the toolchain this needs is the same one
+    # the tests above just used, so a skip here means something the output already said out loud.
+    rc=0
+    python3 scripts/check-dt2s-smali.py || rc=$?
+    case "$rc" in
+        0) ;;
+        2) printf '  skipped, and the line above says why\n' ;;
+        *) exit "$rc" ;;
+    esac
     exit 0
 fi
 
