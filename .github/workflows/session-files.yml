@@ -1,0 +1,29 @@
+name: Session files
+
+# A session starts by sourcing a list of scripts: the shell list in oneos_root.sh, the Kotlin
+# list in RootScript.kt, and the Gradle list that decides which of them get packaged. The three
+# are edited by hand, in parallel, and a file missing from one of them fails on a device, not in
+# a build. Today's failure was exactly this: aosp.sh was in the shell list and in the Gradle
+# list and missing from the Kotlin list, so every stage test that ran the real session broke at
+# once while the shell itself still looked right.
+#
+# The second half is the seam: oneos_switch.sh calls into whichever profile is active
+# (aosp.sh, return_to_oneui.sh), and a call with no definition anywhere is a device-time crash.
+# Both halves are static reads of the tree, so this runs on every push and pull request.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lists:
+    name: the three session-file lists agree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: check
+        run: python3 scripts/check-session-file-lists.py
