@@ -60,8 +60,12 @@ jobs:
           packages: 'platforms;android-37.0 build-tools;37.0.0'
 
       - name: gradlew test, the three modules that have tests
-        working-directory: app-android
-        run: ./gradlew --no-daemon --stacktrace :core:model:test :core:safety:test :core:root:test
+        # One definition of the step, in scripts/check.sh --app-tests. The mode
+        # refuses without CHECK_HAVE_ANDROID=1 rather than skipping when the
+        # toolchain is absent, so this job has to say the toolchain is here.
+        env:
+          CHECK_HAVE_ANDROID: "1"
+        run: ./scripts/check.sh --app-tests
 
       # The assertion text and the full stack live in the XML. The log keeps only
       # what testLogging prints (app-android/build.gradle.kts), and a runner's log

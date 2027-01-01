@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+#
+# The gate, in the order CI runs it, and the only definition of each step.
+#
+# Four workflows used to carry the steps themselves: commit-identity.yml had the
+# identity call plus the case that strips an all-zero base, shell-definitions.yml
+# and image-mirror.yml each had one python call, and app-tests.yml had the gradle
+# invocation. That is four places a step can be edited, and a local run that
+# agrees with none of them. They call this file now.
+#
+# Usage:
+#   scripts/check.sh              identity, then the shell definitions. Both run
+#                                 anywhere, with no network and no toolchain.
+#   scripts/check.sh --identity   one step, for the workflow that shows it alone
+#   scripts/check.sh --shell
+#   scripts/check.sh --images     the mirror check: a network check, weekly and
+#                                 on demand, not on a pull request
+#   scripts/check.sh --app-tests  the Kotlin suite. Needs JDK 21 and the Android
+#                                 SDK, and refuses without CHECK_HAVE_ANDROID=1
+#
+# What this does not do: build the APK, sign anything, or reach the network
+# outside --images. Those belong to the workflows that have the credentials and
+# the toolchains, and they stay there.
+set -euo pipefail
+
+mode=full
+case "${1:-}" in
+    "") ;;
+    --identity) mode=identity ;;
+    --shell) mode=shell ;;
+    --images) mode=images ;;
+    --app-tests) mode=app-tests ;;
+    *)
+        echo "usage: $0 [--identity|--shell|--images|--app-tests]" >&2
+        exit 2
+        ;;
+esac
+
+cd "$(dirname "$0")/.."
+
+step() {
+    printf '\n== %s\n' "$1"
+}
+
+# A push reports an all-zero base, and a base of all zeros is not a commit: the
+# check would try to resolve it and refuse for the wrong reason. The workflow
+# used to strip it in a case of its own; it lives here now.
+case "${COMMIT_IDENTITY_BASE:-}" in
+    ''|0000000000000000000000000000000000000000) unset COMMIT_IDENTITY_BASE || true ;;
+esac
+
+identity() {
+    step "commit identity: every commit in the range being pushed is authored by the owner"
+    python3 scripts/check-commit-identity.py
+    step "commit identity: the check itself refuses a stranger and reports an empty range"
+    # The check passes on an empty range, and an empty range is what a caller
+    # gets by accident when the base resolves to HEAD. So it is tested rather
+    # than trusted: three throwaway repositories, a stranger's commit, the
+    # owner's, and an empty range.
+    python3 scripts/test-check-commit-identity.py
+}
+
+shell_definitions() {
+    step "shell definitions: the last definition of a sourced function is the intended one"
+    python3 scripts/check-shell-definitions.py
+}
+
+if [ "$mode" = identity ]; then
+    identity
+    exit 0
+fi
+
+if [ "$mode" = shell ]; then
+    shell_definitions
+    exit 0
+fi
+
+if [ "$mode" = images ]; then
+    step "image mirror: every image link answers"
+    python3 scripts/check-image-mirror.py
+    exit 0
+fi
+
+if [ "$mode" = app-tests ]; then
+    step "app tests: the three modules that have tests"
+    # A skip here would be the failure this repository spent the morning finding:
+    # a green run that tested nothing. So the toolchain is a precondition, named,
+    # and its absence is a failure with the reason rather than a quiet pass.
+    if [ "${CHECK_HAVE_ANDROID:-0}" != "1" ]; then
+        echo "the app tests need JDK 21 and the Android SDK (platforms;android-37.0)." >&2
+        echo "Set CHECK_HAVE_ANDROID=1 on a machine that has both; the app-tests workflow sets it." >&2
+        exit 1
+    fi
+    command -v java >/dev/null 2>&1 || { echo "CHECK_HAVE_ANDROID=1 but there is no java on PATH" >&2; exit 1; }
+    if [ -z "${ANDROID_HOME:-}" ] && [ -z "${ANDROID_SDK_ROOT:-}" ]; then
+        echo "CHECK_HAVE_ANDROID=1 but neither ANDROID_HOME nor ANDROID_SDK_ROOT is set" >&2
+        exit 1
+    fi
+    ( cd app-android && ./gradlew --no-daemon --stacktrace :core:model:test :core:safety:test :core:root:test )
+    exit 0
+fi
+
+identity
+shell_definitions
+
+printf '\nnote: the app tests are a separate mode (--app-tests) because they need JDK 21 and the\n'
+printf 'Android SDK. They are not run here, and this line is the record that they were not.\n'
