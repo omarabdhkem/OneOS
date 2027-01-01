@@ -58,9 +58,11 @@ tasks.withType<Test>().configureEach {
     // failed the test task with "Input file does not exist" on every machine without out/logs).
     // A fileTree over a directory that is not there is simply empty.
     inputs.files(fileTree(runLogs)).withPropertyName("runLogs")
-    // The repository root, so a test resolves its files from the checkout rather than from the
-    // directory the test task happens to run in.
-    systemProperty("oneos.repoRoot", rootProject.layout.projectDirectory.asFile.path)
+    // The checkout root, so a test resolves its files from the repository rather than from the
+    // directory the test task happens to run in. rootDir is app-android, where settings.gradle.kts
+    // lives, so the checkout is its parent: projectDirectory would be one level short and a test
+    // asking for scripts/make-overlays.sh would look inside app-android.
+    systemProperty("oneos.repoRoot", rootProject.rootDir.parentFile.absolutePath)
     systemProperty("oneos.appAssets", appAssets.asFile.path)
     systemProperty("oneos.fullAssets", fullAssets.asFile.path)
     systemProperty("oneos.appSources", appSources.asFile.path)

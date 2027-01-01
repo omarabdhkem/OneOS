@@ -16,7 +16,7 @@ object Shipped {
      * by-hand run works from any directory inside it.
      */
     val repoRoot: File by lazy {
-        System.getProperty("oneos.repoRoot")?.let { File(it) }
+        val root = System.getProperty("oneos.repoRoot")?.let { File(it) }
             // switcherAssets is <repo>/switcher/assets, so the root is two levels up from it: a
             // by-hand run that sets the older properties but not repoRoot still resolves.
             ?: System.getProperty("oneos.switcherAssets")
@@ -24,6 +24,16 @@ object Shipped {
             ?: generateSequence(File("").absoluteFile) { it.parentFile }
                 .firstOrNull { File(it, "switcher/patches/host_installd.txt").isFile }
             ?: File("").absoluteFile
+        // The root has to be the checkout, and "the checkout" is checkable: it holds both the
+        // scripts and the Gradle build. A root one level short (app-android) or one level long
+        // (the parent of the checkout) fails here instead of as a FileNotFoundException in
+        // whichever test happens to read a file first.
+        require(File(root, "scripts/make-overlays.sh").isFile && File(root, "app-android").isDirectory) {
+            "the repository root resolved to $root, which is not the checkout: it must contain " +
+                "scripts/make-overlays.sh and app-android/ (oneos.repoRoot is set by " +
+                "core/root/build.gradle.kts)"
+        }
+        root
     }
 
     private fun shipped(property: String, path: String): File =
