@@ -29,10 +29,10 @@ name: App tests
 # If a test task ever starts resolving that library, this job fails with the 401
 # rather than passing quietly.
 
-# This job's first 44 runs, all on 2027-01-01, failed, and none of them failed to
-# run: the setup steps passed and the gradle step did not. docs/app/KNOWN-FAILURES.md
-# gives the two phases and what was wrong in each. "Red before this change" is true
-# of this check and was never true of a passing suite; cite the run id with it.
+# This job's first 47 runs, all on 2027-01-01, failed and none of them failed to
+# run: the setup steps passed and the gradle step did not. It passed for the first
+# time at 09011ab5 (run 53140184241). docs/app/KNOWN-FAILURES.md has the history and
+# the four causes; if this job goes red, cite the run id rather than the shorthand.
 
 on:
   push:
