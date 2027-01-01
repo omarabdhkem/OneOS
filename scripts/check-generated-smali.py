@@ -31,10 +31,18 @@ import subprocess
 import sys
 import tempfile
 
-# (source, committed smali, the generator that makes one from the other)
+# (sources, committed smali, the generator, and which compiled classes are the shipped ones)
+# `keep` matters where the source set is larger than the artifact: ohaptics compiles against stub
+# classes that are never shipped, so the stub classes are not expected in the smali directory.
 PAIRS = [
-    ("switcher/patches/fold8-pixel/dt2s/src", "switcher/patches/fold8-pixel/dt2s/smali", "dt2s/build.sh"),
-    ("switcher/patches/pixel-launcher/src", "switcher/patches/pixel-launcher/smali-add", "dt2s/build.sh"),
+    (["switcher/patches/fold8-pixel/dt2s/src"], "switcher/patches/fold8-pixel/dt2s/smali",
+     "dt2s/build.sh", r"^Loneos/sysui/"),
+    (["switcher/patches/pixel-launcher/src"], "switcher/patches/pixel-launcher/smali-add",
+     "dt2s/build.sh", r"^Loneos/launcher/"),
+    (["switcher/patches/ohaptics/stubs", "switcher/patches/OneOSLinearHaptics.java"],
+     "switcher/patches/ohaptics", "scripts/build-ohaptics-smali.sh", r"OneOSLinearHaptics"),
+    (["switcher/patches/OneOSVivoLinearHaptics.java"], "switcher/patches/vivohaptics",
+     "scripts/build-vivo-ohaptics-smali.sh", r"OneOSVivoLinearHaptics"),
 ]
 
 
@@ -152,32 +160,44 @@ def main():
         return 2
 
     rc = 0
-    for src_rel, smali_rel, generator in PAIRS:
-        rc = max(rc, check_pair(root, jar, src_rel, smali_rel, generator))
+    for srcs, smali_rel, generator, keep in PAIRS:
+        rc = max(rc, check_pair(root, jar, srcs, smali_rel, generator, keep))
     return rc
 
 
-def check_pair(root, jar, src_rel, smali_rel, generator):
-    label = src_rel.split("switcher/patches/")[-1].rstrip("/")
-    if label.endswith("/src"):
-        label = label[:-4]
-    src = os.path.join(root, src_rel)
+def check_pair(root, jar, srcs, smali_rel, generator, keep):
+    label = smali_rel.split("switcher/patches/")[-1].rstrip("/")
+    for suffix in ("/smali-add", "/smali"):
+        if label.endswith(suffix):
+            label = label[: -len(suffix)]
     committed = smali_signatures(os.path.join(root, smali_rel))
     if not committed:
         print(f"{label} smali: no .smali files under {smali_rel}")
         return 1
 
+    files = []
+    for src in srcs:
+        path = os.path.join(root, src)
+        if os.path.isdir(path):
+            files.extend(sorted(glob.glob(os.path.join(path, "**", "*.java"), recursive=True)))
+        elif os.path.isfile(path):
+            files.append(path)
     with tempfile.TemporaryDirectory() as tmp:
-        files = sorted(glob.glob(os.path.join(src, "**", "*.java"), recursive=True))
         if not files:
-            print(f"{label} smali: no .java files under {src_rel}")
+            print(f"{label} smali: no .java files under {', '.join(srcs)}")
             return 1
         r = subprocess.run([javac(), "--release", "17", "-cp", jar, "-d", tmp] + files,
                            capture_output=True, text=True)
         if r.returncode != 0:
             print(f"{label} smali: the source does not compile:\n" + r.stderr.strip()[:2000])
             return 1
-        fresh = source_signatures(tmp)
+        fresh = {d: v for d, v in source_signatures(tmp).items() if re.search(keep, d)}
+    for desc in committed:
+        if not re.search(keep, desc):
+            problems = [f"{desc}: in the committed smali and outside this pair's shipped classes "
+                        f"({keep}); the pair's filter is wrong"]
+            print(f"{label} smali: {problems[0]}")
+            return 1
 
     problems = []
     for desc in sorted(set(fresh) | set(committed)):
@@ -201,14 +221,14 @@ def check_pair(root, jar, src_rel, smali_rel, generator):
             problems.append(f"{desc}: field {name} is in the smali and not in the source")
 
     if problems:
-        print(f"{label} smali: {len(problems)} difference(s) from {src_rel} - regenerate with "
+        print(f"{label} smali: {len(problems)} difference(s) from the source - regenerate with "
               f"{generator} (javac, then d8, then apktool):")
         for p in problems:
             print("  " + p)
         return 1
     classes = len(fresh)
     print(f"{label} smali: {classes} class(es), {sum(len(m) for _, m, _ in fresh.values())} method "
-          f"signature(s) agree with {src_rel} (signatures only: method bodies are not compared)")
+          f"signature(s) agree with {', '.join(srcs)} (signatures only: method bodies are not compared)")
     return 0
 
 
