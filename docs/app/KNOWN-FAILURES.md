@@ -17,6 +17,28 @@ exclude the failing tests from the job. That is how a suite stops existing, and 
 this file is for: every failure below was a real defect in the tree, and the two that are
 fixed were fixed at the source.
 
+## History of this check, and what "non-blocking" means
+
+`app-tests.yml` was added on 2027-01-01 and its first 44 runs were all on that day, 07:34 to
+12:13 UTC. None of them passed. That is a different claim from "red before the change", and the
+difference is the reason this section exists:
+
+- **The workflow never failed to run.** In every one of the 44, the setup steps succeeded -
+  checkout, JDK 21, Android SDK - and the gradle step failed. Nothing was missing, no path was
+  wrong, no task was absent.
+- **The first runs failed for the workflow's own reason.** From 07:34 (`bc8eed0`) the job ran
+  the root `./gradlew test` task, which puts `:app` in the graph and dies on the
+  `io.github.tribalfs:oneui-design` 401. That was the target, not the suite, and it was fixed by
+  naming the three module tasks.
+- **Every run after that failed on the tests themselves**: the 65 `StageScriptTest` failures and
+  the 1 `ImageGuideTest` failure above. Both were real defects in the tree, and both are fixed
+  in the commits named above.
+
+So "non-required and red before this change" is true of the check and misleading about the
+suite: it does not mean a suite with a green past is currently red, because until the fix it had
+no past at all - zero successes in 44 runs. A merge message that cites this check should say
+which of the two states it is in, never passed or regressed, and quote the run id.
+
 ## What the failures were, and what they were not
 
 None of these were flaky, and none were environmental: each reproduced on a clean clone with
