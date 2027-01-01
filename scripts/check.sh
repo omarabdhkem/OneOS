@@ -74,6 +74,8 @@ shell_definitions() {
     python3 scripts/check-quoted-comments.py
     step "smali references: a call into a class the patches define reaches a method it has"
     python3 scripts/check-smali-refs.py switcher/patches
+    step "tool callers: every check script says who runs it, and that caller mentions it"
+    python3 scripts/check-tool-callers.py
 }
 
 if [ "$mode" = identity ]; then
@@ -107,7 +109,40 @@ if [ "$mode" = app-tests ]; then
         echo "CHECK_HAVE_ANDROID=1 but neither ANDROID_HOME nor ANDROID_SDK_ROOT is set" >&2
         exit 1
     fi
-    ( cd app-android && ./gradlew --no-daemon --stacktrace :core:model:test :core:safety:test :core:root:test )
+    log=$(mktemp)
+    rc=0
+    ( cd app-android && ./gradlew --no-daemon --stacktrace --console=plain \
+        :core:model:test :core:safety:test :core:root:test ) 2>&1 | tee "$log" || rc=$?
+    # app-android/gradle.properties sets org.gradle.caching=true and setup-java keeps
+    # ~/.gradle/caches/build-cache-1 between runs, so a green here can mean "the suite ran" or
+    # "the inputs matched a run that ran". Say which, every time: a restored result that reads as
+    # a run is the misleading green this repository spent the day on. Neither line printing is a
+    # failure, because going quiet is exactly how the misleading green comes back.
+    # The test tasks themselves: `test`, `testDebugUnitTest`, `testReleaseUnitTest`. Not
+    # `testClasses` or `compileTestKotlin`, which also carry "test" in their name and would
+    # inflate the count into a report nobody can read.
+    testline='^> Task :core:(model|safety|root):(test|test[A-Z][A-Za-z]*UnitTest)( |$)'
+    total=$(grep -cE "$testline" "$log" || true)
+    restored=$(grep -E "$testline" "$log" | grep -cE '(FROM-CACHE|UP-TO-DATE)' || true)
+    if [ "$total" -eq 0 ]; then
+        echo "app tests: no test task line in the gradle output, so this run cannot say whether the" >&2
+        echo "tests ran. Gradle changed its output format, or the task names moved; fix this before" >&2
+        echo "trusting a green run." >&2
+        rm -f "$log"
+        exit 1
+    elif [ "$restored" -eq 0 ]; then
+        echo "app tests: executed in this run ($total test task(s))"
+    elif [ "$restored" -eq "$total" ]; then
+        echo "app tests: test results restored from the build cache - the inputs are unchanged since"
+        echo "the run that executed them. This green does not mean the suite ran now."
+    else
+        echo "app tests: $((total - restored)) of $total test tasks executed in this run, the rest"
+        echo "restored from the build cache"
+    fi
+    if [ "$rc" -ne 0 ]; then
+        rm -f "$log"
+        exit "$rc"
+    fi
     step "dt2s smali: the committed helper is still what dt2s/src compiles to"
     # A skip (exit 2) is named and does not fail the run: the toolchain this needs is the same one
     # the tests above just used, so a skip here means something the output already said out loud.

@@ -7,17 +7,49 @@ import java.util.concurrent.TimeUnit
 
 /** Where the shipped files are (system properties set by core/root/build.gradle.kts). */
 object Shipped {
+    /**
+     * The repository root. Everything else is resolved from here, so a test does not depend on the
+     * directory it was launched from: `File("../../../scripts/make-overlays.sh")` passes under
+     * Gradle, which runs the test task from the module directory, and fails for anyone running the
+     * class by hand from anywhere else - a green that says how it was launched rather than what it
+     * checked. Set by core/root/build.gradle.kts; the fallback walks up to the repository so a
+     * by-hand run works from any directory inside it.
+     */
+    val repoRoot: File by lazy {
+        val root = System.getProperty("oneos.repoRoot")?.let { File(it) }
+            // switcherAssets is <repo>/switcher/assets, so the root is two levels up from it: a
+            // by-hand run that sets the older properties but not repoRoot still resolves.
+            ?: System.getProperty("oneos.switcherAssets")
+                ?.let { File(it).absoluteFile.normalize().parentFile.parentFile }
+            ?: generateSequence(File("").absoluteFile) { it.parentFile }
+                .firstOrNull { File(it, "switcher/patches/host_installd.txt").isFile }
+            ?: File("").absoluteFile
+        // The root has to be the checkout, and "the checkout" is checkable: it holds both the
+        // scripts and the Gradle build. A root one level short (app-android) or one level long
+        // (the parent of the checkout) fails here instead of as a FileNotFoundException in
+        // whichever test happens to read a file first.
+        require(File(root, "scripts/make-overlays.sh").isFile && File(root, "app-android").isDirectory) {
+            "the repository root resolved to $root, which is not the checkout: it must contain " +
+                "scripts/make-overlays.sh and app-android/ (oneos.repoRoot is set by " +
+                "core/root/build.gradle.kts)"
+        }
+        root
+    }
+
+    private fun shipped(property: String, path: String): File =
+        File(System.getProperty(property) ?: File(repoRoot, path).path)
+
     /** Both editions' assets (the probe runner and list). */
-    val appAssets = File(System.getProperty("oneos.appAssets") ?: "../../app/src/main/assets")
+    val appAssets = shipped("oneos.appAssets", "app-android/app/src/main/assets")
 
     /** OneOS's (full edition) own: the root script, the stage, installd and log lists. */
-    val fullAssets = File(System.getProperty("oneos.fullAssets") ?: "../../app/src/full/assets")
+    val fullAssets = shipped("oneos.fullAssets", "app-android/app/src/full/assets")
 
     /** app/src: main, full and probe source sets. */
-    val appSources = File(System.getProperty("oneos.appSources") ?: "../../app/src")
-    val switcherAssets = File(System.getProperty("oneos.switcherAssets") ?: "../../../switcher/assets")
-    val installdFixture = File(System.getProperty("oneos.installdFixture") ?: "../../../switcher/patches/host_installd.txt")
-    val runLogs = File(System.getProperty("oneos.runLogs") ?: "../../../out/logs")
+    val appSources = shipped("oneos.appSources", "app-android/app/src")
+    val switcherAssets = shipped("oneos.switcherAssets", "switcher/assets")
+    val installdFixture = shipped("oneos.installdFixture", "switcher/patches/host_installd.txt")
+    val runLogs = shipped("oneos.runLogs", "out/logs")
 
     val rootScript: File get() = File(fullAssets, RootScript.ASSET)
     val rootScriptText: String by lazy { rootScript.readText() }

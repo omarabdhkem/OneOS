@@ -21,6 +21,8 @@ Usage:
     python3 scripts/check-session-file-lists.py [--root DIR]
 
 Exit 0 when the lists agree and every call resolves, 1 with the disagreements listed.
+
+Who runs it: .github/workflows/session-files.yml.
 """
 
 import argparse

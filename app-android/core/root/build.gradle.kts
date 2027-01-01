@@ -51,6 +51,18 @@ tasks.withType<Test>().configureEach {
     inputs.files(fileTree(switcherAssets) { include("*.sh") }).withPropertyName("switcherScripts")
     inputs.file(installdFixture).withPropertyName("installdFixture")
     inputs.dir(packagesDir).withPropertyName("packages")
+    // runLogs is read by tests through oneos.runLogs and was not declared, so a change to the logs
+    // did not invalidate the build cache. A fileTree rather than inputs.dir: out/logs is a build
+    // artifact directory that a clean checkout does not have, and inputs.dir validates that the
+    // path exists (the first version of this used .optional(), which does not mean that, and it
+    // failed the test task with "Input file does not exist" on every machine without out/logs).
+    // A fileTree over a directory that is not there is simply empty.
+    inputs.files(fileTree(runLogs)).withPropertyName("runLogs")
+    // The checkout root, so a test resolves its files from the repository rather than from the
+    // directory the test task happens to run in. rootDir is app-android, where settings.gradle.kts
+    // lives, so the checkout is its parent: projectDirectory would be one level short and a test
+    // asking for scripts/make-overlays.sh would look inside app-android.
+    systemProperty("oneos.repoRoot", rootProject.rootDir.parentFile.absolutePath)
     systemProperty("oneos.appAssets", appAssets.asFile.path)
     systemProperty("oneos.fullAssets", fullAssets.asFile.path)
     systemProperty("oneos.appSources", appSources.asFile.path)

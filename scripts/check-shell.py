@@ -2,7 +2,10 @@
 """Syntax-check the session scripts and every sh -c or su -c script embedded in them, at every
 nesting level, with dash and busybox sh. Usage: scripts/check-shell.py switcher/assets/*.sh
 (run 44: a quote in a comment inside the UI activator string passed dash -n on the file
-but broke the activator itself)."""
+but broke the activator itself).
+
+Who runs it: scripts/check.sh --shell.
+"""
 import re, subprocess, sys, os, tempfile
 IDIOM = "\"'\"'"      # the four characters that close, quote and reopen a single-quoted body
 def dq_unescape(s):
