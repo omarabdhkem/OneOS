@@ -1,20 +1,27 @@
-# Known failures on `main`
+# App tests: the first green run, and what came before it
 
-Written 2027-01-01 against `main` at `aaa1ff51`. The counts below are from App tests run
+**Resolved 2027-01-01. The suite passes.** First green run:
+[53140184241](https://github.com/omarabdhkem/OneOS/actions/runs/53140184241) on `main`
+`09011ab5`, job 164555947042 - step 5 (`gradlew test, the three modules that have tests`)
+success, the XML upload skipped because nothing failed, 7m35s. The two runs on the branch that
+produced it, `53138816013` (pull request) and `53138801597` (push), are green too.
+
+Before that: 47 runs of `app-tests.yml`, all created 2027-01-01, zero successes. The counts that
+started this file are from run
 [53118647853](https://github.com/omarabdhkem/OneOS/actions/runs/53118647853), job
-164488622038 (`gradlew test, the three modules that have tests`):
+164488622038:
 
     :core:model:test                     398 tests, 1 failed, 1 skipped
     :core:root:testDebugUnitTest         191 tests, 65 failed, 1 skipped
 
-**State when this file was last updated:** three runs on `main` after the first two fixes still
-failed - `53136636551` (`acd77053`), `53136835932` (`e0eff40`) and `53137477226` (`e13dea2`) -
-and the third cause below is why. The counts at the top are from the first run with messages.
+This file stays after the fix, because the history below is the thing that stops "red before
+this change" coming back as shorthand: the check had never passed, and three red runs after the
+first two fixes are part of the record. If it goes red again, add an entry here rather than
+rewriting this one.
 
-**This check is deliberately non-blocking.** `main` has been red on App tests since the
-workflow merged - `738d5fb`, `e1731e4` and `aaa1ff5` - so every pull request starts from a red
-`main`, and a red badge there is expected until the failures below are fixed. It is not a
-reason to hold a pull request.
+**Whether the check becomes required is not decided here.** It was non-blocking while it had
+never passed, which is a different thing from it being non-blocking now that it passes; that is
+the owner's call.
 
 **The fix is the tests, not the workflow.** The cheapest way to a green tree from here is to
 exclude the failing tests from the job. That is how a suite stops existing, and it is not what
@@ -115,12 +122,13 @@ facts and only the first is true.
 
 ## What is verified here, and what is not
 
-Re-run locally after the fix: the four tests whose frames the CI run named (`:176`, `:295`,
-`:588`, `:1109`), the 15 methods of the first batch, and `scriptTablesMatchTheModel` - all
-pass. A second batch of 24 was still running when the call hit its time limit; the methods
-that printed before the cut passed. The full 72-method class and the other two `:core:root`
-classes were not run to completion here, so the honest statement is "the cause is fixed and the
-tests that failed pass", not "the suite is green".
+Re-run locally, on `main`'s tree plus the PackagesTest fix, with the toolchain the workflow
+uses (JDK 21, platform 37.0, build-tools 36, Gradle 9.8): the eight small `:core:root` classes
+(59 tests), the seven others including `PackagesTest` and `StageAuditTest` (60 tests, the one
+failure being `PackagesTest` before its fix), and 71 of `StageScriptTest`'s 72 methods, all
+pass. The method not finished here is `oneUi95OnOneUi8OnlyInTheTesterScript`, which alone
+exceeds the time one call gets in this sandbox; CI runs it and the green run above covers it.
 
-The next App tests run on `main` is the check that closes this file: if it is green, delete
-this file rather than leaving a stale description of failures that no longer happen.
+The claim that the suite passes rests on the run ids at the top, not on that local work: the
+local work is what found each cause and what showed the fix, and the run is what says the whole
+suite agrees.
