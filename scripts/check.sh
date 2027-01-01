@@ -9,8 +9,11 @@
 # agrees with none of them. They call this file now.
 #
 # Usage:
-#   scripts/check.sh              identity, then the shell definitions. Both run
-#                                 anywhere, with no network and no toolchain.
+#   scripts/check.sh              identity, then the shell checks: the last
+#                                 definition of a function, every embedded sh -c
+#                                 body, and a # line inside a double-quoted string.
+#                                 All of them run anywhere, with no network and no
+#                                 toolchain.
 #   scripts/check.sh --identity   one step, for the workflow that shows it alone
 #   scripts/check.sh --shell
 #   scripts/check.sh --images     the mirror check: a network check, weekly and
@@ -63,6 +66,12 @@ identity() {
 shell_definitions() {
     step "shell definitions: the last definition of a sourced function is the intended one"
     python3 scripts/check-shell-definitions.py
+    step "shell syntax: every sh -c and su -c body in the session scripts parses, at every depth"
+    python3 scripts/check-shell.py
+    step "quoted comments: a # line inside a double-quoted string is not a comment"
+    python3 scripts/check-quoted-comments.py
+    step "smali references: a call into a class the patches define reaches a method it has"
+    python3 scripts/check-smali-refs.py switcher/patches
 }
 
 if [ "$mode" = identity ]; then
