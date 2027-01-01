@@ -1,0 +1,27 @@
+name: Image mirror
+
+# The app's image links point at the SourceForge mirror (Images.kt, MIRROR_FILES_URL), and
+# docs/download-images.md is generated from the same table, so both can be wrong together.
+# This is the check that says whether the links answer.
+#
+# Weekly, not on a pull request: a network check on every push is a flake generator, and a
+# mirror changes when someone uploads to it, not when someone pushes. Run it by hand after an
+# upload - a stale "not on the mirror yet" marker fails it on purpose, so the marker comes off
+# the same day the file lands.
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    name: every image link answers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: image mirror
+        run: python3 scripts/check-image-mirror.py

@@ -68,6 +68,14 @@ data class ImageRef(
     val presentsGms: Boolean = false,
     /** Whose system it is: its guest data is kept only for an image of the same family. */
     val family: SystemFamily,
+    /**
+     * The mirror was checked and does not have this file: what the check saw and when, e.g.
+     * "2027-01-01: the mirror answered 404". null = the mirror had it at the last check. The
+     * guide prints this instead of a link that downloads nothing, and
+     * scripts/check-image-mirror.py turns the claim into a weekly check: it fails when an
+     * image marked here starts answering, so the entry cannot go stale in the other direction.
+     */
+    val mirrorMissing: String? = null,
 ) {
     /**
      * The image's own download on the SourceForge mirror (0.4.59, project oneos-mirror, folder
@@ -834,6 +842,11 @@ object Images {
         googleServices = true,
         presentsGms = true,
         family = SystemFamily.MOTOROLA,
+        // 2027-01-01: the only image in ALL the mirror does not carry. Range requests of
+        // 0-15 bytes answer 404 for this name and 206 for the other nineteen, and the same
+        // name answers 206 from the Hugging Face copy of the same file set, so the upload is
+        // missing, not the file. It is the owner's mirror and the upload is his to make.
+        mirrorMissing = "2027-01-01: the mirror answered 404 for this file",
     )
 
     val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, ANDROID18_GSI, PIXEL18_PANTHER, HELLOUI17)
