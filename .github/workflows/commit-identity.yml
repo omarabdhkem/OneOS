@@ -24,6 +24,12 @@ jobs:
           # pushed, and the script refuses rather than passing by not looking.
           fetch-depth: 0
 
+      - name: fetch the default branch
+        # The base of a force-push may be gone from the clone, and the check
+        # falls back to origin/main rather than refusing. That ref has to exist,
+        # so it is fetched here rather than assumed.
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+
       - name: commit identity
         env:
           # On a push the range is what this push added. On a pull request the

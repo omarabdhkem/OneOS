@@ -119,3 +119,25 @@ repository position (`maven.pkg.github.com/tribalfs/*`); GitHub Packages expects
 in place.
 
 The probe build target is `:app:assembleProbeRelease`.
+
+### What the credential blocks, and what it does not
+
+Naming a narrower Gradle target does not get around the credential by itself.
+On 2027-01-01 the `test` task, run from `app-android`, put `:app:preFullDebugBuild`,
+`:app:generateFullDebugBuildConfig` and `:app:generateFullDebugResources` in the task graph and
+stopped with the same 401 on `tribalfs/oneui-design-0.9.13+oneui8.pom` - with no test run and
+no test sources in `:app` at all.
+
+The mechanism, so it does not have to be re-derived: AGP's `test` task for an application
+variant depends on the main variant's BuildConfig and resource generation, so it resolves that
+module's compile classpath before it looks for test sources. "No test sources" is true of the
+test compile and false about the task graph.
+
+Naming the modules that do have tests does avoid it, because none of them depends on the design
+library - `:core:model`, `:core:safety` and `:core:root` declare junit and smali-dexlib2 only:
+
+    ./gradlew :core:model:test :core:safety:test :core:root:test
+
+That is what `.github/workflows/app-tests.yml` runs. `:app`'s own tests cannot run in CI until
+the dependency question above is answered, and the workflow says so rather than pretending the
+app is covered.
