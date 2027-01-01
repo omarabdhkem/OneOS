@@ -8,6 +8,8 @@ camera worker and no sound effects, and the switch log showed "full: inaccessibl
 
 Follows the shell's quoting: single quotes, double quotes, $( ... ) nesting (also inside double quotes), backslash
 escapes, comments, and here-documents (skipped). Usage: check-quoted-comments.py <script>...  Exit 1 on findings.
+
+Who runs it: scripts/check.sh --shell.
 """
 import glob
 import os

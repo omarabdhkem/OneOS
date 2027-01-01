@@ -19,6 +19,8 @@ body ran.
 Usage: scripts/check-shell-definitions.py [--root .]
 Exit status is 1 when a definition is duplicated or a profile function is
 redefined without a `type` guard.
+
+Who runs it: scripts/check.sh --shell, and .github/workflows/shell-definitions.yml.
 """
 
 from __future__ import annotations

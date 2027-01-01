@@ -20,6 +20,9 @@ fi
 cp "$W/t/scamera_sdk_util.jar" "$W/orig.jar"
 sh "$HERE/scamera_util/build.sh" "$W/build" "$W/new" "$W/orig.jar"
 grep -q 'Lcom/oneos/camera/SamsungParams;' "$W/new/scamera_sdk_util.jar"
+# The other repatch scripts run this on the jar they just built; this one did not, so a dex ART
+# would refuse could have gone into the tar unexamined.
+python3 -I "$HERE/../../scripts/check-dex.py" "$W/new/scamera_sdk_util.jar"
 cp "$W/new/scamera_sdk_util.jar" "$W/t/scamera_sdk_util.jar"
 (cd "$W/t" && tar -cf "$OUT" --owner=0 --group=0 $(tar -tf "$TAR"))
 echo "built $OUT (scamera_sdk_util.jar with SamsungParams)"

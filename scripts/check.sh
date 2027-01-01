@@ -74,6 +74,8 @@ shell_definitions() {
     python3 scripts/check-quoted-comments.py
     step "smali references: a call into a class the patches define reaches a method it has"
     python3 scripts/check-smali-refs.py switcher/patches
+    step "tool callers: every check script says who runs it, and that caller mentions it"
+    python3 scripts/check-tool-callers.py
 }
 
 if [ "$mode" = identity ]; then

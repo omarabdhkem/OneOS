@@ -14,6 +14,8 @@ It fails in the two ways the guide can lie:
 
 Weekly, never on a pull request (.github/workflows/image-mirror.yml): a network check on
 every push is a flake generator, and a mirror changes when someone uploads to it.
+
+Who runs it: scripts/check.sh --images, and .github/workflows/image-mirror.yml, weekly.
 """
 
 import re

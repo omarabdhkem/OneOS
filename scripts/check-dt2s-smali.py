@@ -18,6 +18,8 @@ check cannot say anything, and the output has to show that it said nothing.
 
 Usage: scripts/check-dt2s-smali.py [--root DIR]
 Exit 0 when the two agree, 1 when they do not, 2 on a skip with the reason named.
+
+Who runs it: scripts/check.sh --app-tests, after the Kotlin suite.
 """
 import argparse
 import glob
