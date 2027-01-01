@@ -9,6 +9,12 @@ name: App tests
 # run of this workflow proved that: `test` failed with 401 Unauthorized on
 # maven.pkg.github.com/tribalfs/*, even though :app has no test sources.
 #
+# The mechanism, so it is not re-derived: AGP's `test` task for an application
+# variant depends on the main variant's BuildConfig and resource generation, so
+# it resolves that module's compile classpath before it looks for test sources.
+# "No test sources" is true of the test compile and false about the task graph.
+# docs/app/BUILDING.md section 2 carries the same note beside the credential.
+#
 # So this runs the three modules that have tests and nothing else:
 # :core:model (54 test files), :core:safety (1) and :core:root (20). They
 # declare junit and smali-dexlib2 only, so no token is needed and none is
