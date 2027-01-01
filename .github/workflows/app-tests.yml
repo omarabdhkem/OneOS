@@ -1,0 +1,50 @@
+name: App tests
+
+# The app's unit tests. Nothing else in this repository builds Kotlin or runs a
+# test, so a green run without this job says nothing about app-android.
+#
+# What runs: `./gradlew test` - :core:model (54 test files), :core:safety (1)
+# and :core:root (20), the three modules that have tests. :app and :guest have
+# no test sources, so their test tasks are NO-SOURCE and resolve no classpath.
+#
+# The credential: :app depends on io.github.tribalfs:oneui-design, which lives
+# in GitHub Packages and cannot be read by a clean clone without a token
+# (docs/app/BUILDING.md section 2). This job deliberately supplies no token and
+# vendors nothing: none of the three tested modules depends on that library
+# (core/*/build.gradle.kts declare junit and smali-dexlib2 only), so the tests
+# never reach it. If a test task ever starts resolving it, this job fails with
+# the 401 rather than working around it.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: gradlew test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # The build uses a JDK 21 toolchain and never downloads one
+      # (app-android/README.md, Build).
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      # compileSdk release(37) needs platforms;android-37.0, which is in both
+      # repository2-3.xml and repository2-4.xml (docs/app/BUILDING.md section 1).
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37.0 build-tools;37.0.0'
+
+      - name: gradlew test
+        working-directory: app-android
+        run: ./gradlew --no-daemon --stacktrace test
