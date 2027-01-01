@@ -13,9 +13,12 @@
 #                                 definition of a function, every embedded sh -c
 #                                 body, a # line inside a double-quoted string, the
 #                                 smali references the patches make, the check
-#                                 scripts' own callers, the device table, and the
-#                                 three session-file lists. All of them run
-#                                 anywhere, with no network and no toolchain.
+#                                 scripts' own callers, the device table, the
+#                                 three session-file lists, and the committed
+#                                 smali trees. All of them run anywhere, with no
+#                                 network; the smali one needs a JDK and an
+#                                 android.jar, and says so on its own line when
+#                                 they are missing instead of passing quietly.
 #   scripts/check.sh --identity   one step, for the workflow that shows it alone
 #   scripts/check.sh --shell
 #   scripts/check.sh --session-files
@@ -186,6 +189,24 @@ fi
 identity
 shell_definitions
 session_files
+
+# The committed smali trees. This one compiles the Java sources it compares against, so it is the only
+# check in this mode that needs a JDK and an android.jar - and it used to live only in --app-tests,
+# which meant `./scripts/check.sh` passed on a tree whose committed smali no longer matched its
+# source. A check that runs in one mode and not the mode people type is the same fault as one that
+# runs in CI and not in the gate.
+#
+# When the toolchain is absent it skips with its reason on its own line, and this prints the second
+# line: a green has to name what it did not cover, in the same words the app-tests step uses for a
+# restored suite.
+step "generated smali: every committed smali tree is still what its source compiles to"
+rc=0
+python3 scripts/check-generated-smali.py || rc=$?
+case "$rc" in
+    0) ;;
+    2) printf '  this green did not cover the smali trees: the line above says what was missing\n' ;;
+    *) exit "$rc" ;;
+esac
 
 printf '\nnote: the app tests are a separate mode (--app-tests) because they need JDK 21 and the\n'
 printf 'Android SDK. They are not run here, and this line is the record that they were not.\n'
