@@ -2505,7 +2505,7 @@ class StageScriptTest {
             refused(Stager(fr, s22u, Images.ID_ONEUI95).begin(), "does not run")
         }
         // One UI 8.0's table (S22 Ultra, BP2A), core/model's test fixture.
-        val a80 = File("../model/src/test/resources/host_installd_oneui80.txt").readText()
+        val a80 = File(Shipped.repoRoot, "app-android/core/model/src/test/resources/host_installd_oneui80.txt").readText()
         for (installd in listOf(a85, a80)) eachShell(testerScript) { fr ->
             phone(fr, "SM-S908B", "b0q", "SM8450")
             val s = Stager(fr, s22u, Images.ID_ONEUI95)

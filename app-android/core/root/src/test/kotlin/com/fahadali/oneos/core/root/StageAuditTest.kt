@@ -324,7 +324,7 @@ class StageAuditTest {
         assertEquals(InstalldExpected.SHA256_95, shVar("INSTALLD_SHA_95"))
         val runtimeLine = shVar("RUNTIME_CODES")
         for (f in listOf("scripts/make-overlays.sh", "scripts/retrofit-abi-codes.sh")) {
-            assertTrue(f, File("../../../$f").readText().contains(runtimeLine))
+            assertTrue(f, File(Shipped.repoRoot, f).readText().contains(runtimeLine))
         }
         // Enabled profiles only, each with its ids and form (SM- model numbers, and docomo's SC- ones;
         // 0.4.17: the Z Flip7's flip, which root runs with the phone settings; 0.4.74: au's SCG ones).

@@ -58,6 +58,9 @@ tasks.withType<Test>().configureEach {
     // failed the test task with "Input file does not exist" on every machine without out/logs).
     // A fileTree over a directory that is not there is simply empty.
     inputs.files(fileTree(runLogs)).withPropertyName("runLogs")
+    // The repository root, so a test resolves its files from the checkout rather than from the
+    // directory the test task happens to run in.
+    systemProperty("oneos.repoRoot", rootProject.layout.projectDirectory.asFile.path)
     systemProperty("oneos.appAssets", appAssets.asFile.path)
     systemProperty("oneos.fullAssets", fullAssets.asFile.path)
     systemProperty("oneos.appSources", appSources.asFile.path)
