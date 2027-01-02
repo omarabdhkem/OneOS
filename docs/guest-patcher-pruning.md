@@ -6,6 +6,10 @@ version and the container. A count is not a decision. This is the same twenty-tw
 time, answering one question each: if the guest were a GSI, what is there in place of the One UI
 surface this patcher reaches?
 
+**Nineteen of the twenty-two drop, and none is re-derived.** The port is smaller than the tree
+suggests, and the reason is the whole finding: most of what the tree carries exists to patch One UI's
+own code, and a GSI does not have that code.
+
 Read from each patcher's own docstring and the file it patches. No device is needed for any of it.
 
 **Three verdicts, and what each one means for pruning.**
@@ -57,6 +61,12 @@ same path, and these three would come back as new patches against the GSI's code
 | `a16_bootphase_connectivity` | the guest's `services.jar`, `SystemServiceManager.lambda$startBootPhase$0`, narrowed to `ConnectivityServiceInitializer` | the same, plus whether the guest keeps the phone's tethering module: `A17_ON_A16` is what keeps it |
 | `a16_connectivity_compat` | the image's `framework.jar`, `services.jar` and telephony code: every call into `framework-connectivity` and `framework-tethering` that the release branch does not have, each with a fallback | the same. The list itself is a scan of the image's jars against the release branch's API files, so it would have to be re-run for a GSI rather than carried over |
 
+**The device and the guest release are one decision, not two.** These three are decided by the GSI's
+SDK against the phone's, so "which phone" and "which guest image" cannot be answered separately: a
+later GSI on an older phone brings three patchers back, and a GSI on the phone's own release does
+not. The pruning table below is written for both answers, and the one he picks is the one that
+applies.
+
 ## The six overlays
 
 | Overlay | Targets | What it is for, and what replaces it |
@@ -86,3 +96,9 @@ apply unchanged - which is why they exist today for the A06, the A36 and the S23
 
 The difference between the two paragraphs is the whole of the guest-scope decision: under a GSI the
 patcher tree is not port work at all, and under One UI it is already done.
+
+**So the 16th is one question with three parts, not three questions.** Which phone, which guest
+image, and whether non-Samsung is in scope at all: the guest image's release decides whether the
+three undecided patchers come back, the phone decides what a GSI guest would have in place of the
+host's HALs, and neither is answerable without the other. The table above is the answer under each
+pairing, so the choice can be made in one sitting rather than in a sequence.
