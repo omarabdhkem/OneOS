@@ -307,7 +307,7 @@ it can be counted the same way as everything else here:
 | Patcher scripts under `switcher/patches/` | 162 | `ls switcher/patches/*.py \| wc -l` |
 | Of those, naming a Samsung, One UI or `sec.` package | 31 | `git grep -l -E 'com\.samsung\|com\.sec\.\|sec\.android\|oneui' -- 'switcher/patches/*.py'` |
 | Overlay directories under `switcher/overlays/` | 38 | `ls -d switcher/overlays/* \| wc -l` |
-| Of those, named for One UI or Samsung | 6 (`fold8_oneui95_framework`, `fold_oneui95_framework`, `fold_oneui95_systemui`, `samcam_oneui_compat`, `samsung_brightness_range`, `samsung_brightness_range_34`) | `ls -d switcher/overlays/* \| grep -icE 'oneui\|samsung\|sec'` |
+| Of those, named for One UI or Samsung | 6 (`f8u_oneui95_framework`, `fold8_oneui95_framework`, `fold_oneui95_systemui`, `samcam_oneui_compat`, `samsung_brightness_range`, `samsung_brightness_range_34`) | `ls -d switcher/overlays/* \| grep -icE 'oneui\|samsung\|sec'` |
 | Smali patch files carried in the tree | 50 | `git ls-files 'switcher/patches/*.smali' \| wc -l` |
 
 So under B, **31 of 162 patchers and 6 of 38 overlays name a surface that a GSI guest does not have**,

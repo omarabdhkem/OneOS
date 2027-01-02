@@ -21,3 +21,7 @@ jobs:
       - name: shell definitions
         # One definition of the step: scripts/check.sh --shell.
         run: ./scripts/check.sh --shell
+      - name: documented counts
+        # The same job because it needs nothing but the checkout: every number the
+        # docs state, against the tree that produces it. scripts/check.sh --docs.
+        run: ./scripts/check.sh --docs

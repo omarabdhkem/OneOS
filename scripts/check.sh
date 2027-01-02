@@ -21,6 +21,10 @@
 #                                 they are missing instead of passing quietly.
 #   scripts/check.sh --identity   one step, for the workflow that shows it alone
 #   scripts/check.sh --shell
+#   scripts/check.sh --docs       the counts the docs state, against the numbers the tree
+#                                 produces: MATRIX.md's function counts, the map's patchers,
+#                                 overlays, smali files and images, the guest/host split, and
+#                                 the pruning doc's three lists. No network, no toolchain.
 #   scripts/check.sh --session-files
 #                                 the three session-file lists, alone: what
 #                                 session-files.yml runs, so the workflow and the
@@ -47,11 +51,12 @@ case "${1:-}" in
     "") ;;
     --identity) mode=identity ;;
     --shell) mode=shell ;;
+    --docs) mode=docs ;;
     --session-files) mode=session-files ;;
     --images) mode=images ;;
     --app-tests) mode=app-tests ;;
     *)
-        echo "usage: $0 [--identity|--shell|--session-files|--images|--app-tests]" >&2
+        echo "usage: $0 [--identity|--shell|--docs|--session-files|--images|--app-tests]" >&2
         exit 2
         ;;
 esac
@@ -105,6 +110,14 @@ session_files() {
     python3 scripts/check-session-file-lists.py
 }
 
+# A number in a doc is a claim about the tree, and nothing counted them: MATRIX.md said "4 of 13
+# functions written, 9 named open questions" while aosp.sh defined twenty and answered nine, and
+# port-surface.md quoted it as fact. Counted here, from the tree, failing with both numbers.
+doc_counts() {
+    step "doc counts: every number the docs state is the number the tree produces"
+    python3 scripts/check-doc-counts.py
+}
+
 if [ "$mode" = identity ]; then
     identity
     exit 0
@@ -112,6 +125,11 @@ fi
 
 if [ "$mode" = shell ]; then
     shell_definitions
+    exit 0
+fi
+
+if [ "$mode" = docs ]; then
+    doc_counts
     exit 0
 fi
 
@@ -190,6 +208,7 @@ fi
 
 identity
 shell_definitions
+doc_counts
 session_files
 
 # The committed smali trees. This one compiles the Java sources it compares against, so it is the only
