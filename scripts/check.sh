@@ -85,6 +85,8 @@ shell_definitions() {
     python3 scripts/check-shell-definitions.py
     step "shell syntax: every sh -c and su -c body in the session scripts parses, at every depth"
     python3 scripts/check-shell.py
+    step "shell syntax: the check sees a probe run body, and a broken one fails"
+    python3 scripts/check-shell.py --self-test
     step "quoted comments: a # line inside a double-quoted string is not a comment"
     python3 scripts/check-quoted-comments.py
     step "smali references: a call into a class the patches define reaches a method it has"
