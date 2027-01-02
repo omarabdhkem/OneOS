@@ -360,7 +360,8 @@ brightness range "for the guest's slider" against Samsung's composer - two that 
 **host** is a Galaxy. None of the six survives a non-Samsung host with a GSI guest, and none of them
 has to be re-derived: they are overlays for a framework that will not be there.
 
-**The split is 22 / 7 / 2**, and it changes what End B means. Twenty-two of the thirty-one exist
+**The split is 22 / 7 / 2**, and it changes what End B means. The twenty-two are read one at a
+time, with what a GSI guest has in place of each, in `docs/guest-patcher-pruning.md`. Twenty-two of the thirty-one exist
 because **the guest** is One UI: they patch One UI's own framework, IMS, Knox, SDHMS, Privacy Display
 and camera interfaces. Seven exist because **the host** is One UI: they fix a guest's calls into One
 UI's cameraserver, netd, apexd and sensors. Two are about the Android version and the container and
