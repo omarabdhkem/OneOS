@@ -102,14 +102,16 @@ def count_named_overlays():
     return len([n for n in names if re.search(r'oneui|samsung|sec', n, re.I)])
 
 
-def count_samsung_patchers():
-    out = subprocess.run(
-        ['git', '-C', ROOT, 'grep', '-l', '-E', r'com\.samsung|com\.sec\.|sec\.android|oneui',
-         '--', 'switcher/patches/*.py'],
-        capture_output=True, text=True)
-    if out.returncode not in (0, 1):
-        raise SystemExit(f"check-doc-counts: git grep failed: {out.stderr.strip()}")
-    return len([l for l in out.stdout.splitlines() if l.strip()])
+def samsung_patchers():
+    """The patchers that name a Samsung, One UI or sec. surface. One list, used for the count and for
+    the reverse check, so the two cannot disagree about the same tree (they did: the count came from
+    glob and saw an untracked file that git grep did not)."""
+    pattern = re.compile(r'com\.samsung|com\.sec\.|sec\.android|oneui')
+    names = []
+    for path in sorted(glob.glob(os.path.join(ROOT, 'switcher', 'patches', '*.py'))):
+        if pattern.search(read(path)):
+            names.append(os.path.basename(path).removesuffix('.py'))
+    return names
 
 
 def count_smali():
@@ -148,15 +150,29 @@ def table_names(path, heading):
     return re.findall(r'(?m)^\| `([a-z0-9_]+)` \|', section)
 
 
+def reverse(where, what, tree_names, doc_names):
+    """The other direction: the doc claims to name every one of these, so a name the tree has and the
+    doc does not is a failure. Only used where the doc claims exhaustiveness - a list or a total -
+    because a doc that never promised to name every file should not be held to naming them."""
+    checked[0] += 1
+    missing = sorted(set(tree_names) - set(doc_names))
+    if missing:
+        fails.append(f"{where}: the tree has {len(tree_names)} {what} and the doc names "
+                     f"{len(set(tree_names) & set(doc_names))}; not named: {missing}")
+
+
 def main():
     contract, answered, open_names = aosp_contract()
     patchers = count_glob('switcher/patches')
-    samsung = count_samsung_patchers()
+    samsung_names = samsung_patchers()
+    samsung = len(samsung_names)
     overlays = count_overlays()
     named_overlays = count_named_overlays()
     smali = count_smali()
     images = count_images()
     tally = split_table(DOC)
+    overlay_dirs = [os.path.basename(d) for d in glob.glob(os.path.join(ROOT, 'switcher', 'overlays', '*'))
+                    if os.path.isdir(d) and re.search(r'oneui|samsung|sec', os.path.basename(d), re.I)]
 
     # aosp.sh against MATRIX.md, which is the line that drifted.
     claim(MATRIX, r'(\d+) of (\d+) functions answered', [len(answered), len(contract)],
@@ -213,6 +229,13 @@ def main():
     claim(PRUNE, r'all ([\w-]+) go, and the ([\w-]+) host-side patchers go',
           [len(guest), len(host)], 'the patchers that go under a GSI guest on a non-Samsung host')
     claim(PRUNE, r'\*\*([\w-]+) carry over\*\*', [len(neither)], 'the patchers that carry over')
+    # the reverse direction, for the three sets these docs claim to name in full.
+    reverse('port-surface.md', 'patchers naming a Samsung surface', samsung_names, guest + host + neither)
+    doc_text = read(DOC)
+    # a word boundary, not a substring: host_watchdogs is a prefix of host_watchdogs_record, and a
+    # mention of the alias is not a mention of the function the sheet has to name.
+    reverse('port-surface.md', 'contract functions in aosp.sh', contract,
+            [f for f in contract if re.search(r'\b' + re.escape(f) + r'\b', doc_text)])
     for name in drops + undecided:
         checked[0] += 1
         if not os.path.exists(os.path.join(ROOT, 'switcher', 'patches', name + '.py')):
@@ -243,6 +266,8 @@ def main():
         if not os.path.isdir(os.path.join(ROOT, 'switcher', 'overlays', name)):
             fails.append(f'the docs name the overlay {name}, which is not a directory under '
                          f'switcher/overlays/')
+    reverse('port-surface.md', 'overlays named for One UI or Samsung', overlay_dirs, doc_overlays)
+    reverse('guest-patcher-pruning.md', 'overlays named for One UI or Samsung', overlay_dirs, table_overlays)
     checked[0] += 1
     if len(table_overlays) != len(doc_overlays):
         fails.append(f'the pruning doc lists {len(table_overlays)} overlays and port-surface.md names '
