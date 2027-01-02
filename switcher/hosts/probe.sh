@@ -13,6 +13,17 @@
 #     su -c 'sh /sdcard/Download/oneos-probe.sh'
 # Without root it still runs, and says which sections were skipped.
 #
+# Section 12 is the port sheet (docs/port-surface.md, "What a device must
+# provide"): one row per datum a non-Samsung port needs, with the read that
+# produced each value printed above it. Those rows are probe-only; the app's
+# commands.list does not make them. Two cannot answer on one run and say so in
+# their own output: host_props_snapshot needs --props-after on a second run, and
+# host.tables is the slow row (up to four minutes per jar; --no-tables skips it).
+#
+# Files written beyond the report: the property snapshot (<report>-props.txt) and,
+# while host.tables runs, a copy of each jar's dex in a temp dir, removed before
+# the run ends. Nothing else is written.
+#
 # It prints the report and also saves it to
 #     /sdcard/Download/oneos-probe-<date>-<time>.txt
 # Send that file back. Personal values (IMEI, MEID, serial numbers, MAC
@@ -33,6 +44,39 @@ if [ -z "$OUT" ]; then
     OUT=/dev/null
     printf 'warning: no writable folder; the report goes to the screen only\n' >&2
 fi
+
+# Arguments: the default run only reads. The two rows that cannot answer on one
+# run, or need a slow tool, are named here and repeat it in their own output.
+PROPS_MODE=before
+TABLES=1
+for a in "$@"; do
+    case $a in
+        --props-after) PROPS_MODE=after ;;
+        --no-tables) TABLES=0 ;;
+        -h|--help)
+            printf 'usage: sh probe.sh [--props-after] [--no-tables]\n'
+            printf '  --props-after  diff the property snapshot a previous run wrote\n'
+            printf '  --no-tables    skip the dexdump of the host jars (the slow row)\n'
+            exit 0 ;;
+        *) printf 'probe: unknown argument %s (try --help)\n' "$a" >&2; exit 2 ;;
+    esac
+done
+PROPS_FILE="${OUT%/*}/oneos-props-before.txt"
+
+# Three paths a row reads. Each is printed in that row's source line, so a value
+# can be checked against the device rather than trusted, and a tester without root
+# can point the row at a file they pulled. Defaults are the device paths.
+POLICY="${ONEOS_PROBE_POLICY:-/sys/fs/selinux/policy}"
+JARS="${ONEOS_PROBE_JARS:-/system/framework/framework.jar /system/framework/services.jar}"
+CIL_DIRS="${ONEOS_PROBE_CIL_DIRS:-/system/etc/selinux /system_ext/etc/selinux /product/etc/selinux /vendor/etc/selinux /odm/etc/selinux}"
+
+# Temp dir for the two rows that compare or unpack something. Download first,
+# then /data/local/tmp, then wherever the report went.
+TMPD=""
+for d in "${OUT%/*}" /data/local/tmp "${TMPDIR:-}"; do
+    [ -n "$d" ] && [ -d "$d" ] && [ -w "$d" ] && TMPD="$d" && break
+done
+trap 'rm -f "$TMPD/shipped.types" "$TMPD/loaded.types" "$TMPD/missing.types" "$TMPD/oneos-probe.dex" "$TMPD/oneos-probe.tbl" 2>/dev/null' 0
 
 say() { printf '%s\n' "$*" | tee -a "$OUT"; }
 head2() { printf '\n===== %s =====\n' "$*" | tee -a "$OUT"; }
@@ -139,6 +183,195 @@ run host.watchdog 15 'ls -l /dev/watchdog* /dev/softdog 2>/dev/null; for p in $(
 
 head2 "11. return preconditions (what must be true before the return may start)"
 run return.pre 10 'getprop sys.boot_completed; getprop init.svc.zygote; getprop init.svc.surfaceflinger; getprop init.svc.bootanim; ls -l /data/local/tmp/oneos 2>/dev/null | head -n 5'
+
+# --- section 12 helpers -------------------------------------------------------
+note() { printf 'note: %s\n' "$*" | tee -a "$OUT"; }
+
+# host_props_snapshot: the datum is the difference between two dumps, so no
+# single run can answer it. The first run writes the snapshot and says the diff
+# is pending; --props-after reads it back and prints what moved.
+row_props() {
+    printf '\n--- props.snapshot ---\n' | tee -a "$OUT"
+    printf 'source: getprop, whole set, personal lines dropped; before-file %s\n' "$PROPS_FILE" | tee -a "$OUT"
+    now=$(getprop 2>/dev/null | scrub)
+    if [ -z "$now" ]; then
+        printf '[failed] getprop produced nothing on this host\n' | tee -a "$OUT"; return
+    fi
+    if [ "$PROPS_MODE" != after ]; then
+        printf '%s\n' "$now" > "$PROPS_FILE" 2>/dev/null
+        if [ -s "$PROPS_FILE" ]; then
+            printf 'snapshot-lines: %s\n' "$(printf '%s\n' "$now" | wc -l | tr -d ' ')" | tee -a "$OUT"
+            printf '[pending] the diff needs this script again after the session, with --props-after\n' | tee -a "$OUT"
+        else
+            printf '[failed] could not write %s\n' "$PROPS_FILE" | tee -a "$OUT"
+        fi
+        return
+    fi
+    if [ ! -f "$PROPS_FILE" ]; then
+        printf '[absent] no snapshot at %s: run without --props-after first\n' "$PROPS_FILE" | tee -a "$OUT"; return
+    fi
+    printf '%s\n' "$now" > "$PROPS_FILE.after" 2>/dev/null
+    if ! command -v diff >/dev/null 2>&1; then
+        printf '[needs tool] diff is not on this device; compare %s with %s.after by hand\n' "$PROPS_FILE" "$PROPS_FILE" | tee -a "$OUT"; return
+    fi
+    printf 'before-only (removed, or changed to another value):\n' | tee -a "$OUT"
+    diff "$PROPS_FILE" "$PROPS_FILE.after" 2>/dev/null | sed -n 's/^< //p' | tee -a "$OUT"
+    printf 'after-only (added, or changed from another value):\n' | tee -a "$OUT"
+    diff "$PROPS_FILE" "$PROPS_FILE.after" 2>/dev/null | sed -n 's/^> //p' | tee -a "$OUT"
+}
+
+# host_selinux_labels: getenforce is a mode, not a type set. This reads the
+# policy that is loaded, not the .cil the build shipped, and says which shipped
+# types are missing from it - which is the question a stale file set answers
+# wrongly.
+row_selinux_loaded() {
+    printf '\n--- selinux.loaded ---\n' | tee -a "$OUT"
+    p=$POLICY
+    printf 'source: %s (sha256, size, type names) against the .cil type names under: %s\n' "$p" "$CIL_DIRS" | tee -a "$OUT"
+    printf 'mode: %s\n' "$(getenforce 2>/dev/null || printf 'unreadable')" | tee -a "$OUT"
+    if [ ! -r "$p" ]; then
+        printf '[needs root] %s is not readable as uid %s; the mode above is not the type set\n' "$p" "$(id -u 2>/dev/null)" | tee -a "$OUT"
+        return
+    fi
+    printf 'policy-sha256: %s\n' "$(sha256sum "$p" 2>/dev/null | cut -d' ' -f1)" | tee -a "$OUT"
+    printf 'policy-bytes: %s\n' "$(stat -c %s "$p" 2>/dev/null || wc -c < "$p" 2>/dev/null | tr -d ' ')" | tee -a "$OUT"
+    for d in $CIL_DIRS; do
+        for c in "$d"/*.cil; do
+            [ -f "$c" ] || continue
+            [ "${c#*debug}" = "$c" ] || continue
+            grep -h -o -E "^[[:space:]]*\((type|typealias)[[:space:]]+[^[:space:])]+" "$c"
+        done
+    done | sed -E 's/.*[[:space:]]//' | sort -u > "$TMPD/shipped.types" 2>/dev/null
+    tr -c '[:print:]\n' '\n' < "$p" 2>/dev/null | sort -u > "$TMPD/loaded.types" 2>/dev/null
+    if [ ! -s "$TMPD/shipped.types" ]; then
+        printf '[absent] no .cil type names found; the shipped set is selinux.types above, and there is nothing to compare\n' | tee -a "$OUT"; return
+    fi
+    if [ ! -s "$TMPD/loaded.types" ]; then
+        printf '[failed] %s produced no printable names\n' "$p" | tee -a "$OUT"; return
+    fi
+    printf 'shipped-types: %s\n' "$(wc -l < "$TMPD/shipped.types" | tr -d ' ')" | tee -a "$OUT"
+    if command -v comm >/dev/null 2>&1; then
+        comm -23 "$TMPD/shipped.types" "$TMPD/loaded.types" > "$TMPD/missing.types" 2>/dev/null
+    else
+        while read -r t; do
+            grep -qx "$t" "$TMPD/loaded.types" || printf '%s\n' "$t"
+        done < "$TMPD/shipped.types" > "$TMPD/missing.types" 2>/dev/null
+    fi
+    printf 'shipped-types-not-in-loaded-policy: %s\n' "$(wc -l < "$TMPD/missing.types" | tr -d ' ')" | tee -a "$OUT"
+    head -n 20 "$TMPD/missing.types" | tee -a "$OUT"
+    if [ ! -s "$TMPD/missing.types" ]; then
+        printf 'verdict: every shipped type name is in the loaded policy\n' | tee -a "$OUT"
+    else
+        printf 'verdict: the shipped .cil set and the loaded policy differ; the loaded policy is the answer\n' | tee -a "$OUT"
+    fi
+    note "method: printable strings of the binary policy, intersected with the shipped type names. A name that is missing is reported as not-in-loaded, not as absent from the policy"
+}
+
+# guest_prox_hover: whether a hover proximity sensor exists, and the values it
+# has actually reported. The convention is the datum, and only the event ring
+# can show it; presence alone does not.
+row_sensors() {
+    printf '\n--- sensors.hover ---\n' | tee -a "$OUT"
+    printf 'source: dumpsys sensorservice, the sensor list and its recent-event ring\n' | tee -a "$OUT"
+    s=$(dumpsys sensorservice 2>/dev/null)
+    if [ -z "$s" ]; then
+        printf '[failed] dumpsys sensorservice produced nothing; it needs the shell user, not root\n' | tee -a "$OUT"; return
+    fi
+    hits=$(printf '%s\n' "$s" | sed -n '/[Rr]ecent [Ss]ensor [Ee]vents/q;p' | grep -i -E 'hover|proximity' | head -n 20)
+    if [ -z "$hits" ]; then
+        printf '[absent] no hover or proximity sensor in this host sensor list\n' | tee -a "$OUT"
+    else
+        printf 'sensor-entries:\n' | tee -a "$OUT"
+        printf '%s\n' "$hits" | tee -a "$OUT"
+    fi
+    ev=$(printf '%s\n' "$s" | sed -n '/[Rr]ecent [Ss]ensor [Ee]vents/,$p' | grep -i -E 'hover|proximity' | head -n 10)
+    if [ -n "$ev" ]; then
+        printf 'recent-events (the values it reported):\n' | tee -a "$OUT"
+        printf '%s\n' "$ev" | tee -a "$OUT"
+    else
+        printf '[absent] no events for it in the ring; cover the sensor, run again, and the values will be here\n' | tee -a "$OUT"
+    fi
+    note "presence is not the datum: the convention (0 far, 5 covered) is only proved by values in the ring"
+}
+
+# host_daemon_tables and the two camera patchers: the classes are in the host's
+# own jars, and the datum is a member table. Fields are counted inside the class's
+# own field sections, not from every "(in L...;)" line, because dexdump prints one
+# of those for each method too. The transaction table itself is extracted
+# off-device by scripts/aidl-table.py from the jar whose sha256 is printed here.
+TBL_AWK='
+    /Class descriptor *: / {
+        c = $NF; gsub(/'"'"'/, "", c); cur = c; inf = 0
+        if (c ~ /(IInstalld|ICameraService|CameraCompatibilityInfo);$/) printf "class: %s\n", c
+        next
+    }
+    /(Static fields|Instance fields)/ { inf = 1; next }
+    /(Direct methods|Virtual methods|Static initializers)/ { inf = 0; next }
+    /^\[dexdump-status/ { st = $0; next }
+    inf && /\(in L/ && cur ~ /(IInstalld|ICameraService|CameraCompatibilityInfo);$/ { n[cur]++ }
+    END {
+        for (c in n) printf "field-entries %s: %d\n", c, n[c]
+        if (st != "") printf "%s\n", st
+    }'
+row_tables() {
+    printf '\n--- host.tables ---\n' | tee -a "$OUT"
+    printf 'source: unzip -p <jar> classes*.dex, dexdump -d streamed through awk, field sections of the class\n' | tee -a "$OUT"
+    printf 'cap: 240s per jar, guessed rather than measured: no dexdump of a real framework.jar has been timed\n' | tee -a "$OUT"
+    printf 'jars: %s\n' "$JARS" | tee -a "$OUT"
+    if [ "$TABLES" != 1 ]; then
+        printf '[skipped] --no-tables; installd.jars still lists the jars and their sha256\n' | tee -a "$OUT"; return
+    fi
+    if [ -z "$TMPD" ]; then
+        printf '[failed] no writable temp dir to unpack a jar into\n' | tee -a "$OUT"; return
+    fi
+    dd=/apex/com.android.art/bin/dexdump
+    [ -x "$dd" ] || dd=$(command -v dexdump 2>/dev/null)
+    if [ -z "$dd" ]; then
+        printf '[needs the jar] no dexdump on this device; pull the jars and run the aosp.sh:287 command off-device\n' | tee -a "$OUT"
+        for j in $JARS; do
+            [ -r "$j" ] || continue
+            printf 'jar: %s bytes=%s sha256=%s\n' "$j" "$(stat -c %s "$j" 2>/dev/null)" "$(sha256sum "$j" 2>/dev/null | cut -d' ' -f1)" | tee -a "$OUT"
+        done
+        return
+    fi
+    for j in $JARS; do
+        if [ ! -r "$j" ]; then
+            printf '[needs root] %s is not readable as uid %s\n' "$j" "$(id -u 2>/dev/null)" | tee -a "$OUT"
+            continue
+        fi
+        printf 'jar: %s bytes=%s sha256=%s\n' "$j" "$(stat -c %s "$j" 2>/dev/null)" "$(sha256sum "$j" 2>/dev/null | cut -d' ' -f1)" | tee -a "$OUT"
+        if ! unzip -p "$j" 'classes*.dex' > "$TMPD/oneos-probe.dex" 2>/dev/null; then
+            printf '[failed] unzip could not read the dex out of %s\n' "$j" | tee -a "$OUT"; continue
+        fi
+        if [ ! -s "$TMPD/oneos-probe.dex" ]; then
+            printf '[absent] %s carries no classes*.dex at that path\n' "$j" | tee -a "$OUT"; continue
+        fi
+        if command -v timeout >/dev/null 2>&1; then
+            tbl=$({ timeout -k 5 240 "$dd" -d "$TMPD/oneos-probe.dex" 2>/dev/null; printf '[dexdump-status %s]\n' "$?"; } | awk "$TBL_AWK")
+        else
+            tbl=$({ "$dd" -d "$TMPD/oneos-probe.dex" 2>/dev/null; printf '[dexdump-status %s]\n' "$?"; } | awk "$TBL_AWK")
+        fi
+        [ -n "$tbl" ] && printf '%s\n' "$tbl" | tee -a "$OUT"
+        case $tbl in
+            *'[dexdump-status 0]'*) ;;
+            *'[dexdump-status 124]'*|*'[dexdump-status 137]'*)
+                printf '[failed] dexdump did not finish inside the 240s cap (a guess, not a measurement) on %s; nothing in this row is a datum\n' "$j" | tee -a "$OUT" ;;
+            '')
+                printf '[absent] none of IInstalld, ICameraService or CameraCompatibilityInfo is in %s\n' "$j" | tee -a "$OUT" ;;
+            *)
+                printf '[failed] dexdump did not exit cleanly on %s; the status is printed above\n' "$j" | tee -a "$OUT" ;;
+        esac
+        rm -f "$TMPD/oneos-probe.dex"
+    done
+    note "the transaction table itself is extracted off-device by scripts/aidl-table.py from the jar whose sha256 is printed above"
+}
+
+head2 "12. the port sheet rows (docs/port-surface.md, 'What a device must provide')"
+say "uid: $(id -u 2>/dev/null); a row that needs root or a file says so in its own output"
+row_props
+row_selinux_loaded
+row_sensors
+row_tables
 
 say ""
 say "done. send this file back: $OUT"

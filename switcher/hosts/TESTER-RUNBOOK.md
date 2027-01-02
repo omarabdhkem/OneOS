@@ -64,9 +64,17 @@ may not appear. Then run the standalone probe, which makes the same reads:
 3. It prints the report and writes `oneos-probe-<date>-<time>.txt` into
    `Download`. Send that file.
 
-It reads only: no file is written except the report, no property or setting is
-changed, nothing is started or stopped. It removes the same personal values
-before writing.
+   Section 12 of the report is the port sheet: what a non-Samsung host has to
+   provide, one row per datum. Two rows need more than one run or a slow tool,
+   and each says so in its own output. `--props-after` prints the property diff
+   against the snapshot the previous run wrote (`oneos-props-before.txt`, same
+   folder), and `--no-tables` skips the dexdump of the phone's own jars, the
+   slow row (up to four minutes per jar). `sh probe.sh --help` lists both.
+
+It reads only: no file is written except the report, the property snapshot
+`oneos-props-before.txt`, and a temporary copy of a jar's dex that is removed
+before it finishes. No property or setting is changed, nothing is started or
+stopped. It removes the same personal values before writing.
 
 ## What to send back
 
