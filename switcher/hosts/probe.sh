@@ -363,7 +363,7 @@ row_tables() {
         esac
         rm -f "$TMPD/oneos-probe.dex"
     done
-    note "the transaction table itself is extracted off-device by scripts/aidl-table.py from the jar whose sha256 is printed above"
+    note "the transaction table itself comes from scripts/host-table.py off-device, on the jar whose sha256 is printed above; the table carries the same sha256, so the two can be checked against each other"
 }
 
 head2 "12. the port sheet rows (docs/port-surface.md, 'What a device must provide')"

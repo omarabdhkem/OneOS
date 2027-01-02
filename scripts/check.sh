@@ -193,6 +193,14 @@ if [ "$mode" = app-tests ]; then
         rm -f "$log"
         exit "$rc"
     fi
+    step "host tables: a jar built here becomes a table with its sha256, and a missing interface fails closed"
+    rc=0
+    python3 scripts/test-host-table.py || rc=$?
+    case "$rc" in
+        0) ;;
+        2) printf '  skipped, and the line above says why\n' ;;
+        *) exit "$rc" ;;
+    esac
     step "generated smali: every committed smali tree is still what its source compiles to"
     # A skip (exit 2) is named and does not fail the run: the toolchain this needs is the same one
     # the tests above just used, so a skip here means something the output already said out loud.
