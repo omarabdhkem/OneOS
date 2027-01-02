@@ -73,11 +73,11 @@ contract), `ERAS.md` (the Android-version axis), `MATRIX.md` (brand × version),
 (the second profile), `probe.sh`, `TESTER-RUNBOOK.md`.
 
 Status, from `MATRIX.md`'s own table: "AOSP-close: Pixel, Motorola, Nokia/HMD, Sony, Nothing
-— `aosp.sh` — 4 of 13 functions written, 9 named open questions", and "Xiaomi, HyperOS — empty
+— `aosp.sh` — 9 of 20 functions answered, 11 named open questions", and "Xiaomi, HyperOS — empty
 — everything: HAL names, props, display, watchdog"; the same "everything" row for
 Oppo/OnePlus and vivo.
 
-So the session layer's Samsung surface is not a surprise list; it is the 9 open functions,
+So the session layer's Samsung surface is not a surprise list; it is the 11 open functions,
 each of which already prints the command that answers it (`aosp.sh` "refuse with the
 command, do not invent a default", AGENTS.md). The load-bearing detail for a port estimate
 is that the 9 are *host data*, not code: nothing in `oneos_switch.sh` needs rewriting to run
@@ -196,15 +196,87 @@ In the order a person would hit them:
    then the model scope at `:92`, then `CustomRom`. Nothing downstream is reachable.
 2. **No profile, no image set** — `Profiles.kt` is keyed on Samsung model prefixes; a
    non-Samsung host has no `PhoneProfile` and therefore no `ImageChoice`/`PackageSet`.
-3. **The host profile cannot finish a session** — `aosp.sh` answers 4 of the 13 functions
-   and `host_profile_ready` refuses the rest in the preflight. This is the designed
-   refusal, not a break.
-4. **The host data the 9 open functions need** — vendor HAL set, display dump format,
+3. **The host profile cannot finish a session** — `aosp.sh` defines twenty contract functions
+   and answers nine; `host_profile_ready` (`aosp.sh:274`) refuses the other eleven in the
+   preflight, naming each. This is the designed refusal,
+   not a break.
+4. **The host data the 11 open functions need** — vendor HAL set, display dump format,
    property names, daemon tables, input-port names, watchdog nodes, SELinux type set.
    Each function prints the command that answers it.
 5. **The build-time gate** — `io.github.tribalfs:oneui-design` from GitHub Packages, which
    stops any stranger from building the app at all until it is vendored, replaced or
    republished. This one is a policy decision, not a port task, and it is open.
+
+## What a device must provide
+
+A session on a real phone is refused until `host_profile_ready` (`switcher/hosts/aosp.sh:274`)
+can name nothing open. That list is **eleven** functions, not nine:
+
+    OPEN="host_ui_restore host_statusbar_spec host_cutout_holes host_input_ports host_vendor_overlay host_daemon_tables host_props_snapshot host_props_restore host_selinux_labels host_display_config host_hal_shims"
+
+`aosp.sh` defines twenty contract functions and answers nine of them (`host_profile_name`,
+`host_probe`, `host_ui_stop`, `host_ui_keep_stopped`, `host_rescue_guard`, `host_selinux_permissive`,
+`host_return_preconditions`, `host_panel_size`, `host_watchdogs`); the other eleven print an open
+question through `host_open_question` (`aosp.sh:36`). Four of the eleven (`host_ui_restore`,
+`host_statusbar_spec`, `host_cutout_holes`, `host_input_ports`) have a body that does part of the
+work and still asks, so their printed command is the part that is missing, not the whole function.
+
+Every row below is a read. None of them needs the device to be a Samsung, and none needs the device
+to be chosen first: one collection session fills the sheet, and the profile is written from the
+sheet. Every row has a section in `switcher/hosts/probe.sh`, named in the last column, and that cell
+also says what the row costs: a flag, root, or a second run. A row that cannot answer prints
+`[absent]`, `[failed status N]` or `[needs root]` under its own id rather than an empty value, and
+every value it does print sits under a `source:` line naming the file, property or command it came
+from, so a filled sheet can be checked against the device rather than trusted.
+
+### The eleven open questions
+
+| What the port needs | The read that makes it the device's answer | The wrong source that looks right, and how to tell | probe.sh, and what it costs |
+|---|---|---|---|
+| **`host_ui_restore`** — which services the switch stopped, and the order to give them back | The switch's own stop list is the authority, not the phone: `host_ui_stop` (`aosp.sh:82`) stops `zygote`, `zygote_secondary`, `surfaceflinger` and `bootanim`. On return, `getprop init.svc.zygote init.svc.surfaceflinger init.svc.bootanim` must read `running` | `service list` and `dumpsys -l` list what is registered *now*, not what the switch stopped; they look right and say nothing about a service the switch never touched. Tell them apart by taking the list before the session and comparing it after | `return.pre` |
+| **`host_statusbar_spec`** — status bar height, cutout spec and corner radius, in whole-panel pixels | `dumpsys window` line `type=statusBars frame=`, and `cutoutSpec=` from the same dump; `dumpsys SurfaceFlinger --display-id` for the panel they are in | The `status_bar_height` framework resource is density-scaled dp, not the panel's pixels, and the overlay maths is in physical px; the resource looks plausible and is off by the density. Tell them apart by dividing the window frame height by the panel width from `host_panel_size` | `display.sb` |
+| **`host_cutout_holes`** — the camera hole as a rect on the whole panel, and the lens inside it | `dumpsys display` cutout line (first three matches) plus the window dump's `cutoutSpec=`; `/vendor/etc/displayconfig/*.xml` for the declared cutout | An OEM property such as `ro.oplus.display.screenhole.positon` is absent on most phones and stale on others. The running display dump is the only answer that survives a display switch. Tell them apart: the property gives one position, the dump gives a rect with a display id | `display.sb`, `display.xml` |
+| **`host_input_ports`** — which touch devices exist, what they are called, which display each is on | `getevent -pl` and `/proc/bus/input/devices` for what is present now; `/vendor/etc/input-port-associations.xml` for the port-to-display map | The XML alone: it declares ports for displays that may not be present, and `sec_touchscreen` is a Samsung naming convention a non-Samsung host will not carry. Tell them apart by matching every port in the XML against a device in `getevent -pl` | `input.ports`, `input.getevent`, `input.devices` |
+| **`host_vendor_overlay`** — which vendor paths the guest is given, and with which overlay | `ls -l /vendor/etc/vintf/manifest.xml /odm/etc/vintf/manifest/` for what is declared; `service list` for what is registered | The manifest declares what the build intends; only `service list` says what a guest can bind. A HAL in the manifest and missing from `service list` is a lazy service that has not started, and shimming it is wasted work. Tell them apart by reading both and trusting `service list` | `hal.vintf` (listing only; the manifest body is not read) |
+| **`host_daemon_tables`** — the binder transaction tables of this host's installd, camera and netd | The host's own `framework.jar`: `unzip -p /system/framework/framework.jar 'classes*.dex'`, `dexdump -d`, then `scripts/aidl-table.py` for `android.os.IInstalld` and `android.hardware.ICameraService` | The guest image's dex. The repository holds twenty-one images and the guest's tables are not the host's; a table read from the wrong dex produces a patch that applies and then misbehaves. Tell them apart by the sha256 `probe.sh` records per jar in `installd.jars` | `installd.jars` (the jars and their sha256) and `host.tables` (which classes are there, each one's field count, the jar it came from). The transaction table itself: `scripts/host-table.py` off-device, one command, with the jar's sha256 in its header. Slow row: a 240s cap per jar, and the cap is a guess rather than a measurement, so `--no-tables` skips it |
+| **`host_props_snapshot`** — which properties a session changes and has to give back | `getprop` before the session and again after, diffed. `persist.*` survives a reboot; `ro.*` and plain properties do not | `/data/property/*` holds only `persist.*` and looks like the full set; a property the session sets in memory never appears there. Tell them apart by diffing two `getprop` dumps | `props.snapshot`: the first run writes the snapshot and says the diff is pending, `--props-after` prints it. Two runs |
+| **`host_props_restore`** — how this host takes a property back: setprop, resetprop, or a reboot | `command -v resetprop`, the manager's own binary (`/data/adb/ksu/bin/resetprop`, `/data/adb/magisk/resetprop`), `resetprop --help`, and `getprop init.svc.<service>` | `setprop` on a `ro.*` property looks like it works and then reverts; that is why the One UI path needs resetprop. Tell them apart by setting a scratch `persist.` property and reading it back after a service stop and start | `props.restore`, `root.manager` |
+| **`host_selinux_labels`** — which policy types exist, and what may be relabelled | `getenforce`, and the type set of the policy actually loaded (`/sys/fs/selinux/policy`, through `sesearch` or `sepolicy-analyze` where present), falling back to the shipped `.cil` only when the loaded policy cannot be read | The `.cil` files are what the build shipped, not necessarily what init loaded; an OTA or a `magiskpolicy` patch moves the loaded policy. Tell them apart by looking for a type you know is loaded in the file set — if it is missing, the files are stale | `root.id` (mode), `selinux.ls`, `selinux.cil`, `selinux.types`, and `selinux.loaded` (the loaded policy's sha256, and which shipped types are missing from it). Needs root to read the policy |
+| **`host_display_config`** — the display and input-port configuration, and whether the guest can reuse it | `dumpsys SurfaceFlinger --display-id` for physical size and id; `/vendor/etc/displayconfig/*.xml` and `/vendor/etc/input-port-associations.xml` for the declared config | `wm size` reports the logical size including any `wm size WxH` override the user set; it looks like the panel and is wrong by the override. Tell them apart by comparing with the SurfaceFlinger display id | `display.sf`, `display.ls`, `display.xml`, `input.ports` |
+| **`host_hal_shims`** — which vendor HAL namespaces this host registers, so the guest knows what to shim | `service list` filtered to non-`android.` names; `ls /vendor/bin/hw` and `ls /vendor/etc/init` for the ones that start late; `getprop` on `init.svc.*` for the ones that are running | `/vendor/bin/hw` is the binary set, not the registered set: a binary present and not registered is a HAL that failed to start, and shimming it hides the failure. Tell them apart by intersecting the two lists | `hal.services`, `hal.vendorbin`, `hal.vendorinit`, `hal.initsvc` |
+
+### The seven host-side patchers
+
+Seven patchers, five host facts: the three `cci_oneui95*` variants read the same class and differ
+only in how the guest framework parcels it, and the two `pixel_camera_*` patchers read the same ABI.
+
+| Patcher | What the port needs | The read | The wrong source, and how to tell | probe.sh |
+|---|---|---|---|---|
+| `cci_oneui95`, `cci_oneui95_app_parcel`, `cci_oneui95_read_fix` | The host cameraserver's `CameraCompatibilityInfo` field layout: how many fields, and in what order | `dexdump` of the host's `framework.jar`, the `CameraCompatibilityInfo` class | AOSP's `CameraCompatibilityInfo` has five fields and One UI 9.5's has six; counting AOSP's yields a parcel that reads one field short. Tell them apart by counting fields in the host's own dex | `installd.jars` and `host.tables` (the class and its field count, which is the number the three patchers need) |
+| `pixel_camera_abi`, `pixel_camera_native` | The host's `ICameraService` and `CameraService` ABI: which methods exist, and their transaction ids | The host's `framework.jar` and `services.jar` through `scripts/aidl-table.py` | The guest's camera ABI, for which the repository already carries tables. Tell them apart by the jar the table came from, using the size and sha256 `probe.sh` records per jar | `installd.jars` and `host.tables` (the classes and their field counts); the table comes from `scripts/host-table.py` off-device |
+| `guest_prox_hover` | Whether the host has `com.samsung.sensor.hover_proximity` ("Hover Proximity Sensor"), and its convention: 0 is nothing near, 5 is covered, with half-second drops to 0 at the ear | `dumpsys sensorservice`, the registered-sensor list with handles | AOSP's test takes any value under 1.0 as near, so the hover sensor's 5 reads as far and the screen flashes on every call. Tell them apart by the sensor's name in the dump and by covering it: if the reported value stays 0 while covered, the host has no usable proximity sensor at all | `sensors.hover` (the sensor entries, and the values in the event ring) |
+| `skip_host_apex_services` | The host's active APEX list, and which of them declare an `apex-system-service` (`com.samsung.android.lifeguard` is the one that aborts a guest's system_server) | `/apex/apex-info-list.xml` (`moduleName`), `pm list packages --apex-only` | `/system/apex` is the pre-installed set, not the active one; an APEX staged and never activated appears there and not under `/apex`. Tell them apart by reading `/apex`, which only exists for what activated | `apex.list` |
+
+### The two host-side overlays
+
+| Overlay | What the port needs | The read | The wrong source, and how to tell | probe.sh |
+|---|---|---|---|---|
+| `samsung_brightness_range`, `samsung_brightness_range_34` | The host composer's brightness range: the minimum and maximum the float maps onto, and whether the mapping is linear | `dumpsys SurfaceFlinger` brightness line; `/sys/class/backlight/*/max_brightness` for the panel's own range | The overlays' own `config_screenBrightnessSettingMinimumFloat` and `MaximumFloat` are Samsung's composer range (`samsung_brightness_range`: 0.0026 and 0.196299; `samsung_brightness_range_34`: 0.003896 and 0.294118); on another composer those are numbers with no relation to the panel. Tell them apart by reading the host's backlight range: if the float maps to a range the panel does not have, the overlay is the wrong one | `backlight.sysfs` |
+
+### What the script still cannot answer
+
+- The four guest-side overlays need nothing from the device.
+- The transaction table itself is still built off-device, but by one command: `scripts/host-table.py
+  <jar> <interface>...` writes the table with the jar's sha256 and size in its first line, the same
+  number `probe.sh` records for that jar, so the table and the phone's own report can be checked
+  against each other. An interface the jar does not have fails closed instead of leaving a comment in
+  the middle of the table.
+- The property diff needs the script twice: once before the session, once with `--props-after`.
+  A single run writes the snapshot and says the diff is pending rather than printing an empty diff.
+- `selinux.loaded` reads the loaded policy's type names as printable strings, so a type it does not
+  find is reported as not-in-loaded, not as absent from the policy. It needs root to read the policy.
+- The hover sensor's value convention is proved by values in the event ring and by nothing else. A
+  ring with no events for it leaves the convention unproved, and the row says that.
 
 ## Guest scope: the two ends, and what each one moves
 
@@ -218,7 +290,7 @@ stay, the three `patches/samsung_*.py` patchers stay (they exist so a One UI gue
 host's kernel and composer), `KnoxProviderStub` and the EDM stub stay (eight app files reference
 one or the other, and the stub's own comment at `KnoxProviderStub.kt:10-13` names the failure without
 them: "Failed to find provider com.sec.knox.provider2" and "no SMS and no VoLTE"), and
-`samsung.shell_payload.img` stays. **The port is host-only work:** the nine host functions of
+`samsung.shell_payload.img` stays. **The port is host-only work:** the eleven open host functions of
 `aosp.sh`, a `PhoneProfile`, the `CompatEvaluator` block, and the build-time dependency.
 
 **Assumption B - the guest is a GSI.** Eighteen of the twenty-one images are not One UI (ColorOS 17,
@@ -237,7 +309,7 @@ it can be counted the same way as everything else here:
 | Patcher scripts under `switcher/patches/` | 162 | `ls switcher/patches/*.py \| wc -l` |
 | Of those, naming a Samsung, One UI or `sec.` package | 31 | `git grep -l -E 'com\.samsung\|com\.sec\.\|sec\.android\|oneui' -- 'switcher/patches/*.py'` |
 | Overlay directories under `switcher/overlays/` | 38 | `ls -d switcher/overlays/* \| wc -l` |
-| Of those, named for One UI or Samsung | 6 (`fold8_oneui95_framework`, `fold_oneui95_framework`, `fold_oneui95_systemui`, `samcam_oneui_compat`, `samsung_brightness_range`, `samsung_brightness_range_34`) | `ls -d switcher/overlays/* \| grep -icE 'oneui\|samsung\|sec'` |
+| Of those, named for One UI or Samsung | 6 (`f8u_oneui95_framework`, `fold8_oneui95_framework`, `fold_oneui95_systemui`, `samcam_oneui_compat`, `samsung_brightness_range`, `samsung_brightness_range_34`) | `ls -d switcher/overlays/* \| grep -icE 'oneui\|samsung\|sec'` |
 | Smali patch files carried in the tree | 50 | `git ls-files 'switcher/patches/*.smali' \| wc -l` |
 
 So under B, **31 of 162 patchers and 6 of 38 overlays name a surface that a GSI guest does not have**,
@@ -290,7 +362,8 @@ brightness range "for the guest's slider" against Samsung's composer - two that 
 **host** is a Galaxy. None of the six survives a non-Samsung host with a GSI guest, and none of them
 has to be re-derived: they are overlays for a framework that will not be there.
 
-**The split is 22 / 7 / 2**, and it changes what End B means. Twenty-two of the thirty-one exist
+**The split is 22 / 7 / 2**, and it changes what End B means. The twenty-two are read one at a
+time, with what a GSI guest has in place of each, in `docs/guest-patcher-pruning.md`. Twenty-two of the thirty-one exist
 because **the guest** is One UI: they patch One UI's own framework, IMS, Knox, SDHMS, Privacy Display
 and camera interfaces. Seven exist because **the host** is One UI: they fix a guest's calls into One
 UI's cameraserver, netd, apexd and sensors. Two are about the Android version and the container and

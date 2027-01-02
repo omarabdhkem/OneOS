@@ -9,7 +9,7 @@ are the same 13 everywhere.
 | Brand / stock system | Profile | Status | What it still has to answer |
 | --- | --- | --- | --- |
 | Samsung, One UI 8 / 9 | the existing code | works on the phones in `docs/devices.md` | nothing for the profile; the seam is what moves it |
-| AOSP-close: Pixel, Motorola, Nokia/HMD, Sony, Nothing | `aosp.sh` | 4 of 13 functions written, 9 named open questions | vendor HAL set, display config, props, daemon tables |
+| AOSP-close: Pixel, Motorola, Nokia/HMD, Sony, Nothing | `aosp.sh` | 9 of 20 functions answered, 11 named open questions | vendor HAL set, display config, props, daemon tables |
 | Xiaomi, HyperOS | — | empty | everything: HAL names, props, display, watchdog |
 | Oppo/OnePlus, ColorOS/OxygenOS | — | empty | everything |
 | vivo, OriginOS | — | empty | everything |
